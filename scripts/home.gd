@@ -1,5 +1,28 @@
 extends Node2D
 
+var home_level := 1
+
+var extension_body: StaticBody2D
+
+func set_home_level(level: int) -> void:
+	home_level = level
+	if is_instance_valid(extension_body): extension_body.queue_free()
+	extension_body = StaticBody2D.new()
+	extension_body.collision_layer = 4
+	extension_body.collision_mask = 1
+	add_child(extension_body)
+	var boxes: Array = []
+	if home_level >= 2: boxes.append(Rect2(88, -14, 70, 84))
+	if home_level >= 3: boxes.append(Rect2(-160, -6, 70, 76))
+	for rect in boxes:
+		var collider := CollisionShape2D.new()
+		var shape := RectangleShape2D.new()
+		shape.size = rect.size
+		collider.shape = shape
+		collider.position = rect.get_center()
+		extension_body.add_child(collider)
+	queue_redraw()
+
 func _ready() -> void:
 	add_to_group("home")
 	z_index = 1
@@ -28,6 +51,20 @@ func is_inside_shelter(world_position: Vector2) -> bool:
 	return false
 
 func _draw() -> void:
+	if home_level >= 2:
+		# Side extension wing with its own little roof.
+		draw_rect(Rect2(88,-14,70,84),Color("30243a"))
+		draw_rect(Rect2(90,-10,64,74),Color("b98256"))
+		draw_rect(Rect2(84,-30,78,20),Color("8a3a46"))
+		draw_rect(Rect2(108,6,26,22),Color("343148"))
+		draw_rect(Rect2(111,9,20,16),Color("f0c477"))
+	if home_level >= 3:
+		draw_rect(Rect2(-160,-6,70,76),Color("30243a"))
+		draw_rect(Rect2(-156,-2,62,68),Color("8d8b98"))
+		draw_rect(Rect2(-162,-22,76,20),Color("515367"))
+		draw_rect(Rect2(-140,-60,16,40),Color("515367"))
+		draw_rect(Rect2(-138,12,24,20),Color("28283a"))
+		draw_rect(Rect2(-134,20,16,10),Color("ff874d"))
 	# Small, ordinary cottage viewed from the yard.
 	draw_rect(Rect2(-88,-42,176,112),Color("30243a"))
 	draw_rect(Rect2(-82,-38,164,102),Color("c59062"))

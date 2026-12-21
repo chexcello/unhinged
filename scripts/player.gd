@@ -51,6 +51,21 @@ var punch_flash := 0.0
 var punch_direction := Vector2.RIGHT
 var sword_swing_time := 0.0
 var sword_swing_direction := Vector2.RIGHT
+# Phase 3: food buffs, armour, tools and new upgrade effects.
+var buff_speed := 0.0
+var buff_damage := 0
+var buff_crit := 0.0
+var armor_tier := 0
+var busy := false            # Building or fishing: weapons hold fire.
+var frost_shots := false
+var orbit_blades := 0
+var lifesteal := 0.0
+var orbit_angle := 0.0
+var orbit_hit_cooldowns: Dictionary = {}
+var tool_swing_time := 0.0
+var tool_swing_direction := Vector2.RIGHT
+var tool_swing_kind := ""
+const ARMOR_COLORS := [Color("302d52"), Color("8a5a3a"), Color("c97a45"), Color("9a9cad"), Color("9fb2ff")]
 
 @onready var weapons: Node = $WeaponController
 
@@ -81,6 +96,8 @@ func _physics_process(delta: float) -> void:
 	hurt_stun = maxf(0.0, hurt_stun - delta)
 	punch_flash = maxf(0.0, punch_flash - delta)
 	sword_swing_time = maxf(0.0, sword_swing_time - delta)
+	tool_swing_time = maxf(0.0, tool_swing_time - delta)
+	_update_orbit_blades(delta)
 	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var sprint_requested := Input.is_action_pressed("sprint") and input_dir.length_squared() > 0.01
 	if sprint_requested and dash_time <= 0.0:
@@ -101,13 +118,14 @@ func _physics_process(delta: float) -> void:
 		velocity = facing * DASH_SPEED
 	else:
 		var speed := SPRINT_SPEED if sprint_requested and stamina > 0.0 else WALK_SPEED
-		speed *= 1.0 + move_speed_bonus
+		speed *= 1.0 + move_speed_bonus + buff_speed
 		var target := input_dir * speed if hurt_stun <= 0.0 else Vector2.ZERO
 		velocity = velocity.move_toward(target, (ACCELERATION if input_dir != Vector2.ZERO else FRICTION) * delta)
 		velocity += knockback_velocity
 		knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, 1000.0 * delta)
 	move_and_slide()
-	weapons.call("update_aim_and_fire", get_global_mouse_position(), delta)
+	if not busy:
+		weapons.call("update_aim_and_fire", get_global_mouse_position(), delta)
 	stamina_changed.emit(stamina, max_stamina, stamina >= DASH_STAMINA_COST and dash_cooldown <= 0.0)
 	queue_redraw()
 
@@ -140,6 +158,9 @@ func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 		return
 	hits_received += 1
 	var reduced := maxi(0, amount - (1 if damage_reduction > 0 and hits_received % 3 == 0 else 0))
+	# Armour: each tier gives a 12% chance to shrug off one point of damage.
+	if armor_tier > 0 and reduced > 0 and randf() < 0.12 * armor_tier:
+		reduced -= 1
 	health = maxi(0, health - reduced)
 	invulnerable_time = 0.62
 	hit_flash = 0.30
@@ -150,6 +171,47 @@ func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 	if health == 0:
 		died.emit()
 	queue_redraw()
+
+func total_damage_bonus() -> int:
+	return damage_bonus + buff_damage
+
+func armor_max_health_bonus(tier: int) -> int:
+	return [0, 0, 1, 2, 4][clampi(tier, 0, 4)]
+
+func set_armor(tier: int) -> void:
+	var old_bonus := armor_max_health_bonus(armor_tier)
+	armor_tier = clampi(tier, 0, 4)
+	var new_bonus := armor_max_health_bonus(armor_tier)
+	max_health += new_bonus - old_bonus
+	health = clampi(health + maxi(0, new_bonus - old_bonus), 1, max_health)
+	health_changed.emit(health, max_health)
+	queue_redraw()
+
+func show_tool_swing(direction: Vector2, kind: String) -> void:
+	tool_swing_direction = direction.normalized()
+	tool_swing_kind = kind
+	tool_swing_time = 0.22
+	queue_redraw()
+
+func _update_orbit_blades(delta: float) -> void:
+	if orbit_blades <= 0: return
+	orbit_angle += delta * 4.2
+	for key in orbit_hit_cooldowns.keys():
+		orbit_hit_cooldowns[key] = float(orbit_hit_cooldowns[key]) - delta
+		if orbit_hit_cooldowns[key] <= 0.0: orbit_hit_cooldowns.erase(key)
+	for i in orbit_blades:
+		var blade := global_position + Vector2.RIGHT.rotated(orbit_angle + TAU * float(i) / float(orbit_blades)) * 46.0
+		for enemy in get_tree().get_nodes_in_group("enemies"):
+			if not is_instance_valid(enemy): continue
+			var id: int = enemy.get_instance_id()
+			if orbit_hit_cooldowns.has(id): continue
+			if enemy.global_position.distance_to(blade) < 22.0:
+				orbit_hit_cooldowns[id] = 0.4
+				var dmg := 1 + int(total_damage_bonus() / 2) + (1 if frost_shots else 0)
+				enemy.call("take_damage", dmg, (enemy.global_position - global_position).normalized() * 60.0)
+				if frost_shots and enemy.has_method("apply_slow"): enemy.call("apply_slow", 1.2)
+				var game := get_tree().current_scene
+				if game.has_method("spawn_damage_number"): game.call("spawn_damage_number", enemy.global_position, dmg, false)
 
 func heal(amount: int) -> void:
 	health = mini(max_health, health + amount)
@@ -176,6 +238,9 @@ func apply_upgrade(stat: StringName, amount: float) -> void:
 		&"critical": critical_chance = minf(0.8, critical_chance + amount)
 		&"dash_blast": dash_blast = true
 		&"heal": heal(int(amount))
+		&"orbit": orbit_blades = mini(4, orbit_blades + int(amount))
+		&"lifesteal": lifesteal = minf(0.4, lifesteal + amount)
+		&"frost": frost_shots = true
 
 func notify_ammo(loaded: int, reserve: int, weapon_name: String) -> void:
 	ammo_changed.emit(loaded, reserve, weapon_name)
@@ -184,7 +249,7 @@ func _draw() -> void:
 	# Ground shadow, boots, jacket, hair and bright face details at a consistent 2 px grid.
 	draw_rect(Rect2(-12, 8, 24, 7), Color(0.12, 0.12, 0.19, 0.55))
 	var flash := hit_flash > 0.0
-	var jacket := Color("fff4dc") if flash else Color("302d52")
+	var jacket: Color = Color("fff4dc") if flash else ARMOR_COLORS[clampi(armor_tier, 0, 4)]
 	draw_rect(Rect2(-9, -3, 6, 15), Color("28263e"))
 	draw_rect(Rect2(3, -3, 6, 15), Color("28263e"))
 	draw_rect(Rect2(-10, -7, 20, 13), jacket)
@@ -204,7 +269,7 @@ func _draw() -> void:
 	if weapon_index >= 0 and weapon_index < current_weapon.size():
 		weapon_id = str(current_weapon[weapon_index].id)
 	var weapon_angle := aim.angle()
-	if weapon_id == "sword" and sword_swing_time > 0.0:
+	if weapon_id in ["sword", "cleaver"] and sword_swing_time > 0.0:
 		var swing_progress := 1.0 - sword_swing_time / SWORD_SWING_DURATION
 		weapon_angle = sword_swing_direction.angle() + lerpf(-1.15, 1.15, swing_progress)
 	draw_set_transform(Vector2(3, -2), weapon_angle, Vector2.ONE)
@@ -221,6 +286,30 @@ func _draw() -> void:
 			slash_points.append(Vector2(30.0, 0.0).rotated(slash_angle))
 		if slash_points.size() > 1:
 			draw_polyline(slash_points, Color("ffe7a1", 0.85 - swing_progress * 0.45), 4.0)
+	if tool_swing_time > 0.0:
+		var p := 1.0 - tool_swing_time / 0.22
+		var a := tool_swing_direction.angle() + lerpf(-1.0, 0.9, p)
+		draw_set_transform(Vector2(3, -2), a, Vector2.ONE)
+		draw_rect(Rect2(0, -2, 20, 4), Color("8a6444"))
+		match tool_swing_kind:
+			"axe":
+				draw_rect(Rect2(14, -8, 8, 9), Color("cbd0d5"))
+			"pickaxe":
+				draw_rect(Rect2(17, -9, 4, 18), Color("cbd0d5"))
+			"hoe":
+				draw_rect(Rect2(17, -2, 4, 10), Color("cbd0d5"))
+			"can":
+				draw_rect(Rect2(10, -6, 12, 10), Color("7fc8e8"))
+			_:
+				draw_rect(Rect2(16, -4, 6, 6), Color("f1c39f"))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if orbit_blades > 0:
+		for i in orbit_blades:
+			var blade := Vector2.RIGHT.rotated(orbit_angle + TAU * float(i) / float(orbit_blades)) * 46.0
+			var saw := Color("bfe6ff") if frost_shots else Color("e2dced")
+			draw_rect(Rect2(blade + Vector2(-7, -7), Vector2(14, 14)), Color("242039"))
+			draw_rect(Rect2(blade + Vector2(-5, -5), Vector2(10, 10)), saw)
+			draw_rect(Rect2(blade + Vector2(-2, -2), Vector2(4, 4)), Color("6b6a80"))
 	if invulnerable_time > 0.0 and int(Time.get_ticks_msec() / 70) % 2 == 0:
 		draw_rect(Rect2(-14, -18, 28, 37), Color(0.8, 0.7, 1.0, 0.32), false, 2.0)
 	if flash:
@@ -282,6 +371,26 @@ func _draw_weapon_model(weapon_id: String) -> void:
 			draw_rect(Rect2(9, -3, 17, 3), Color("ed7fe8"))
 			draw_rect(Rect2(24, -2, 7, 2), Color("ffd9ff"))
 			draw_rect(Rect2(3, 4, 4, 6), Color("49375a"))
+		"cleaver":
+			draw_rect(Rect2(-2,-6,26,12),outline)
+			draw_rect(Rect2(2,-4,18,8),Color("d6d3de"))
+			draw_rect(Rect2(16,-5,8,10),Color("f4f2fa"))
+			draw_rect(Rect2(-2,-6,4,12),Color("6a4430"))
+		"crossbow":
+			draw_rect(Rect2(-4,-6,24,12),outline)
+			draw_rect(Rect2(-2,-2,20,4),Color("8a6444"))
+			draw_rect(Rect2(12,-6,3,12),Color("d6d3de"))
+			draw_rect(Rect2(16,-1,8,2),Color("e8c48a"))
+		"flamer":
+			draw_rect(Rect2(-5,-5,26,11),outline)
+			draw_rect(Rect2(-3,-3,12,8),Color("c97a45"))
+			draw_rect(Rect2(8,-2,12,4),Color("5d5f73"))
+			draw_rect(Rect2(19,-3,4,6),Color("ff8a3c"))
+		"wand":
+			draw_rect(Rect2(-2,-3,24,6),outline)
+			draw_rect(Rect2(0,-1,18,2),Color("6d4f7a"))
+			draw_rect(Rect2(17,-5,7,8),Color("c9d4ff"))
+			draw_rect(Rect2(19,-3,3,3),Color("ffffff"))
 		"boomerang":
 			draw_rect(Rect2(-5, -5, 20, 10), outline)
 			draw_colored_polygon(PackedVector2Array([Vector2(-2, -3), Vector2(5, -4), Vector2(14, 2), Vector2(12, 5), Vector2(4, 1), Vector2(-1, 4)]), Color("a9bbff"))

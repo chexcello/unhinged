@@ -3,6 +3,15 @@ extends Node2D
 var cooking_time := 0.0
 var cooking_duration := 1.0
 var cooking_clock := 0.0
+var home_level := 1
+
+func set_home_level(level: int) -> void:
+	home_level = level
+	if home_level >= 2: _add_station(&"home_chest", Vector2(-150, 150), "PANTRY CHEST")
+	if home_level >= 3:
+		_add_station(&"forge", Vector2(110, 150), "HOME FURNACE")
+		_add_station(&"anvil", Vector2(-40, 200), "HOME ANVIL")
+	queue_redraw()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -103,4 +112,20 @@ func _draw() -> void:
 		draw_rect(Rect2(at+Vector2(-24,-21),Vector2(48,29)),Color("438657"))
 		draw_rect(Rect2(at+Vector2(-14,-30),Vector2(26,15)),Color("70ad65"))
 	draw_rect(Rect2(-68,258,136,15),Color("d9ae72"))
+	if home_level >= 2:
+		# Pantry chest and bookshelf from the cottage extension.
+		draw_rect(Rect2(-172,136,44,30),Color("302440"))
+		draw_rect(Rect2(-170,132,40,28),Color("a76a3f"))
+		draw_rect(Rect2(-170,133,40,6),Color("e3a74f"))
+		draw_rect(Rect2(-154,133,8,20),Color("f5d178"))
+		draw_rect(Rect2(-250,-60,70,100),Color("4e3a3d"))
+		for i in 3:
+			for j in 4: draw_rect(Rect2(-244+j*16,-52+i*32,12,24),[Color("e9bf67"),Color("78af77"),Color("cf7e8d"),Color("7f9ed1")][(i+j)%4])
+	if home_level >= 3:
+		draw_rect(Rect2(84,124,56,52),Color("514250"))
+		draw_rect(Rect2(94,140,36,26),Color("28283a"))
+		draw_rect(Rect2(100,150,24,14),Color("ff874d"))
+		draw_rect(Rect2(-64,192,48,14),Color("5d5f73"))
+		draw_rect(Rect2(-64,190,48,4),Color("9a9cad"))
+		draw_rect(Rect2(-48,204,16,10),Color("44465a"))
 	draw_rect(Rect2(-52,263,104,4),Color("ffe3a4"))

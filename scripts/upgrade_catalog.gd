@@ -17,6 +17,9 @@ static func create_upgrades() -> Array[UpgradeData]:
 	_add(result, "lucky_slug", "LUCKY SLUG", "20% chance to deal double damage", "critical", 0.20, Color("fff080"))
 	_add(result, "dash_blast", "DASH BLAST", "Dashing bumps nearby gremlins", "dash_blast", 1.0, Color("df81ff"))
 	_add(result, "hearty_soup", "HEARTY SOUP", "Regain one health now", "heal", 1.0, Color("ff7fa4"))
+	_add(result, "orbit_saws", "ORBITING SAWS", "+1 spinning saw circles you (max 4)", "orbit", 1.0, Color("e2dced"))
+	_add(result, "vampire_snacks", "VAMPIRE SNACKS", "Kills have a 12% chance to heal half a heart", "lifesteal", 0.12, Color("ff4f6d"))
+	_add(result, "frosty_tips", "FROSTY TIPS", "Hits chill and slow enemies", "frost", 1.0, Color("bfe6ff"))
 	return result
 
 static func _add(list: Array[UpgradeData], upgrade_id: String, title: String, blurb: String, key: String, value: float, color: Color) -> void:

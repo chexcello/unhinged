@@ -31,7 +31,9 @@ func _ready() -> void:
 	# Player shots hit enemies + world; enemy shots hit player + world.
 	collision_mask = 5 if owner_team == &"enemy" else 6
 	origin = global_position
-	pierces_left = 5 if pattern in [&"laser", &"pierce"] else 0
+	pierces_left = 5 if pattern in [&"laser", &"pierce"] else (3 if pattern == &"flame" else 0)
+	if pattern == &"flame": lifetime = 0.34
+	if pattern == &"homing": lifetime = 2.2
 	var shape_node := CollisionShape2D.new()
 	var shape := CircleShape2D.new()
 	shape.radius = radius
@@ -52,6 +54,10 @@ func _physics_process(delta: float) -> void:
 			return
 		direction = home.normalized()
 		speed = 520.0
+	if pattern == &"homing" and owner_team == &"player":
+		var target := _nearest_target(360.0)
+		if target: direction = direction.lerp((target.global_position - global_position).normalized(), minf(1.0, delta * 6.0)).normalized()
+	if pattern == &"flame": radius = minf(radius + delta * 22.0, 12.0)
 	global_position += direction * speed * delta
 	if lifetime <= 0.0:
 		if pattern == &"boomerang" and is_instance_valid(player_ref):
@@ -84,7 +90,9 @@ func _on_body_entered(body: Node2D) -> void:
 		return
 	hit_ids[id] = true
 	var actual_damage := damage
-	if is_instance_valid(player_ref) and randf() < player_ref.critical_chance:
+	if is_instance_valid(player_ref) and player_ref.get("frost_shots") and body.has_method("apply_slow"):
+		body.call("apply_slow", 1.6)
+	if is_instance_valid(player_ref) and randf() < player_ref.critical_chance + float(player_ref.get("buff_crit")):
 		actual_damage *= 2
 		_hit_number(body.global_position, actual_damage, true)
 	else:
@@ -122,9 +130,30 @@ func _explode() -> void:
 			var blast_dir: Vector2 = (enemy.global_position - global_position).normalized()
 			enemy.call("take_damage", maxi(1, damage / 2), blast_dir * 75.0)
 			_hit_number(enemy.global_position, maxi(1, damage / 2), false)
+	if is_instance_valid(player_ref) and player_ref.get("chain_lightning") and player_ref.get("explosive_bullets"):
+		# STORM BOMB synergy: explosions arc lightning to two more foes.
+		var zapped := 0
+		for enemy in get_tree().get_nodes_in_group("enemies"):
+			if zapped >= 2: break
+			var d: float = enemy.global_position.distance_to(global_position)
+			if d > 70.0 and d < 190.0:
+				enemy.call("take_damage", maxi(1, damage / 2), Vector2.ZERO)
+				_hit_number(enemy.global_position, maxi(1, damage / 2), false)
+				zapped += 1
 	var burst := get_tree().current_scene.get_node_or_null("Effects")
 	if burst: burst.call("spawn_burst", global_position, tint, 12)
 	queue_free()
+
+func _nearest_target(max_distance: float) -> Node2D:
+	var best: Node2D
+	var best_distance := max_distance
+	for candidate in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(candidate) or hit_ids.has(candidate.get_instance_id()): continue
+		var d: float = global_position.distance_to(candidate.global_position)
+		if d < best_distance:
+			best_distance = d
+			best = candidate
+	return best
 
 func _hit_number(at: Vector2, amount: int, critical: bool) -> void:
 	var game := get_tree().current_scene
@@ -137,6 +166,12 @@ func _draw() -> void:
 		draw_rect(Rect2(-2, -2, 4, 4), Color("fff1a6"))
 	elif pattern == &"boomerang":
 		draw_arc(Vector2.ZERO, radius, 0.0, PI * 1.5, 8, tint, 4.0)
+	elif pattern == &"flame":
+		draw_rect(Rect2(-radius, -radius, radius * 2.0, radius * 2.0), Color(tint, 0.45))
+		draw_rect(Rect2(-radius * 0.5, -radius * 0.5, radius, radius), Color("fff0a3", 0.8))
+	elif pattern == &"homing":
+		draw_rect(Rect2(-radius, -radius, radius * 2.0, radius * 2.0), Color(tint, 0.35))
+		draw_rect(Rect2(-radius * 0.5, -radius * 0.5, radius, radius), tint)
 	else:
 		draw_rect(Rect2(-radius, -radius * 0.5, radius * 2.0, radius), Color(tint, 0.32))
 		draw_rect(Rect2(-radius * 0.55, -radius * 0.5, radius * 1.1, radius), tint)

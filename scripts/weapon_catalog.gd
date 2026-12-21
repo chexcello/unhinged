@@ -14,9 +14,14 @@ static func create_weapons() -> Array[WeaponData]:
 	result.append(_weapon("rocket", "ANGER TUBE", "rocket", false, 4, 340.0, 0.95, 4, 28, 1.4, Color("ff745b"), 7.0, 520.0, "Manual · splash damage"))
 	result.append(_weapon("laser", "LASER POINTER", "laser", false, 2, 1300.0, 0.32, 18, 90, 1.0, Color("ff74ec"), 3.0, 860.0, "Manual · pierces targets"))
 	result.append(_weapon("boomerang", "RETURN TO SENDER", "boomerang", false, 3, 420.0, 0.68, 1, 1, 1.0, Color("a7b9ff"), 6.0, 500.0, "Manual · curves home"))
-	var rarities := ["STARTER", "CRAFTED", "STARTER", "COMMON", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "EPIC"]
-	var scrap_costs := [0, 0, 0, 4, 4, 7, 10, 15, 22, 12]
-	var crystal_costs := [0, 0, 0, 0, 0, 1, 2, 3, 5, 2]
+	# Phase 3 forged weapons (crafted at the anvil from bars and boss materials).
+	result.append(_weapon("cleaver", "IRON CLEAVER", "sword", false, 5, 0.0, 0.38, 0, 0, 0.0, Color("d6d3de"), 0.0, 88.0, "Forged · heavy wide swing"))
+	result.append(_weapon("crossbow", "BOLT FLINGER", "pierce", false, 4, 760.0, 0.55, 8, 64, 1.1, Color("e8c48a"), 4.0, 700.0, "Manual · bolts pierce lines of foes"))
+	result.append(_weapon("flamer", "SPICY HOSE", "flame", true, 1, 300.0, 0.06, 60, 240, 1.4, Color("ff8a3c"), 5.0, 170.0, "Auto · short-range fire cone"))
+	result.append(_weapon("wand", "MOON WAND", "homing", false, 3, 420.0, 0.22, 20, 160, 0.9, Color("c9d4ff"), 5.0, 600.0, "Manual · homing moonbolts"))
+	var rarities := ["STARTER", "CRAFTED", "STARTER", "COMMON", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "EPIC", "FORGED", "FORGED", "FORGED", "MYTHIC"]
+	var scrap_costs := [0, 0, 0, 4, 4, 7, 10, 15, 22, 12, 0, 0, 0, 0]
+	var crystal_costs := [0, 0, 0, 0, 0, 1, 2, 3, 5, 2, 0, 0, 0, 0]
 	for i in result.size():
 		result[i].rarity = rarities[i]
 		result[i].craft_scrap = scrap_costs[i]

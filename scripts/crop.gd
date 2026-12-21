@@ -1,53 +1,153 @@
 extends Node2D
+## A tilled farm plot. Crops grow one stage for every in-game day they were watered (or it
+## rained), only in their seasons, and can regrow after harvest. The original Phase 1 API
+## (plant / is_ready_to_harvest / harvest / restore_crop / planted / growth) is preserved.
+
+const ItemDB := preload("res://scripts/item_db.gd")
 
 var planted := false
-var growth := 0.0
-var growth_required := 90.0
+var growth := 0.0          # Days grown (kept as float for compatibility with the old save field).
+var growth_required := 2.0
+var crop_id := ""
+var watered := false
+var withered := false
+var regrowing := false
 var day_state: Node
+var sparkle := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_to_group("crops")
 
 func _process(delta: float) -> void:
-	if planted and is_instance_valid(day_state) and not day_state.is_night:
-		growth = minf(growth_required, growth + delta)
-	queue_redraw()
+	sparkle += delta
+	if is_ready_to_harvest(): queue_redraw()
 
-func plant(game: Node) -> bool:
+func crop_def() -> Dictionary:
+	return ItemDB.CROPS.get(crop_id, {})
+
+func plant(game: Node, new_crop: String = "turnip") -> bool:
 	if planted: return false
+	if not ItemDB.CROPS.has(new_crop): new_crop = "turnip"
 	planted = true
+	crop_id = new_crop
 	growth = 0.0
+	withered = false
+	regrowing = false
+	growth_required = float(ItemDB.CROPS[new_crop].days)
 	day_state = game
 	queue_redraw()
 	return true
+
+func water() -> bool:
+	if watered: return false
+	watered = true
+	queue_redraw()
+	return true
+
+func in_season(season: int) -> bool:
+	if crop_id.is_empty(): return true
+	return season in crop_def().get("seasons", [])
+
+## Called once at every sunrise by the game.
+func advance_day(season: int, rained: bool) -> void:
+	if planted and not withered:
+		if not in_season(season):
+			withered = true
+		elif watered or rained:
+			growth = minf(growth_required, growth + 1.0)
+	watered = rained
+	queue_redraw()
+
+func stage() -> int:
+	if not planted: return -1
+	if withered: return 4
+	if is_ready_to_harvest(): return 3
+	return clampi(int(floor(growth / maxf(1.0, growth_required) * 3.0)), 0, 2)
 
 func is_ready_to_harvest() -> bool:
-	return planted and growth >= growth_required
+	return planted and not withered and growth >= growth_required
+
+## Returns {"item": id, "qty": n} or an empty dictionary. Withered crops clear for nothing.
+func harvest_yield(bonus: int = 0) -> Dictionary:
+	if planted and withered:
+		_clear()
+		return {"item": "", "qty": 0}
+	if not is_ready_to_harvest(): return {}
+	var def := crop_def()
+	var range_values: Array = def.get("yield", [1, 1])
+	var qty := randi_range(int(range_values[0]), int(range_values[1])) + bonus
+	var produce := crop_id
+	var regrow_days := int(def.get("regrow", 0))
+	if regrow_days > 0:
+		growth = growth_required - float(regrow_days)
+		regrowing = true
+	else:
+		_clear()
+	queue_redraw()
+	return {"item": produce, "qty": qty}
 
 func harvest() -> bool:
-	if not is_ready_to_harvest(): return false
+	return not harvest_yield().is_empty()
+
+func _clear() -> void:
 	planted = false
 	growth = 0.0
+	crop_id = ""
+	withered = false
+	regrowing = false
 	queue_redraw()
-	return true
 
-func restore_crop(is_planted: bool, saved_growth: float, game: Node) -> void:
+func restore_crop(is_planted: bool, saved_growth: float, game: Node, saved_crop: String = "turnip", saved_watered: bool = false, saved_withered: bool = false) -> void:
 	planted = is_planted
-	growth = clampf(saved_growth,0.0,growth_required)
+	crop_id = saved_crop if is_planted else ""
+	if is_planted and not ItemDB.CROPS.has(crop_id): crop_id = "turnip"
+	growth_required = float(ItemDB.CROPS[crop_id].days) if is_planted else 2.0
+	growth = clampf(saved_growth, 0.0, growth_required)
+	watered = saved_watered
+	withered = saved_withered and is_planted
 	day_state = game
 	queue_redraw()
 
+func to_dict() -> Dictionary:
+	return {"x": position.x, "y": position.y, "planted": planted, "growth": growth, "crop": crop_id, "watered": watered, "withered": withered}
+
+func describe() -> String:
+	if not planted: return "TILLED SOIL - PLANT SEEDS"
+	var name := str(crop_def().get("name", "CROP"))
+	if withered: return "%s WITHERED - HARVEST TO CLEAR" % name
+	if is_ready_to_harvest(): return "%s READY TO HARVEST" % name
+	return "%s DAY %d/%d%s" % [name, int(growth), int(growth_required), " - WATERED" if watered else " - NEEDS WATER"]
+
 func _draw() -> void:
-	draw_rect(Rect2(-24, -17, 48, 34), Color("493b3a"))
-	draw_rect(Rect2(-20, -13, 40, 26), Color("725039"))
+	var soil := Color("5a3f2f") if watered else Color("725039")
+	draw_rect(Rect2(-16, -16, 32, 32), Color("493b3a"))
+	draw_rect(Rect2(-14, -14, 28, 28), soil)
 	for y in [-8.0, 0.0, 8.0]:
-		draw_rect(Rect2(-17, y, 34, 2), Color("9b7043"))
-	if planted:
-		var height := 7.0 + (growth / growth_required) * 13.0
-		var crop_color := Color("e3bc58") if is_ready_to_harvest() else Color("67a64d")
-		draw_rect(Rect2(-3, 7 - height, 6, height), Color("527b43"))
-		draw_rect(Rect2(-13, 1 - height * 0.55, 12, 6), crop_color)
-		draw_rect(Rect2(1, -2 - height * 0.7, 12, 6), crop_color)
-		if is_ready_to_harvest():
-			draw_rect(Rect2(-3, -height - 4, 6, 4), Color("fff1a5"))
+		draw_rect(Rect2(-12, y, 24, 2), soil.lightened(0.15))
+	if not planted: return
+	var color: Color = crop_def().get("color", Color("e3bc58"))
+	match stage():
+		0:
+			draw_rect(Rect2(-2, -2, 4, 6), Color("67a64d"))
+		1:
+			draw_rect(Rect2(-2, -8, 4, 12), Color("527b43"))
+			draw_rect(Rect2(-8, -6, 6, 4), Color("67a64d"))
+			draw_rect(Rect2(2, -10, 6, 4), Color("67a64d"))
+		2:
+			draw_rect(Rect2(-2, -14, 4, 18), Color("527b43"))
+			draw_rect(Rect2(-10, -9, 8, 5), Color("67a64d"))
+			draw_rect(Rect2(2, -14, 8, 5), Color("67a64d"))
+			draw_rect(Rect2(-3, -17, 6, 4), color.darkened(0.3))
+		3:
+			draw_rect(Rect2(-2, -14, 4, 18), Color("527b43"))
+			draw_rect(Rect2(-10, -9, 8, 5), Color("67a64d"))
+			draw_rect(Rect2(2, -14, 8, 5), Color("67a64d"))
+			draw_rect(Rect2(-7, -22, 14, 10), color)
+			draw_rect(Rect2(-4, -20, 4, 3), color.lightened(0.4))
+			if int(sparkle * 3.0) % 2 == 0:
+				draw_rect(Rect2(8, -24, 3, 3), Color("fff1a5"))
+		4:
+			draw_rect(Rect2(-2, -8, 4, 10), Color("6b5a3c"))
+			draw_rect(Rect2(-8, -4, 6, 3), Color("7d6a48"))
+			draw_rect(Rect2(2, -9, 6, 3), Color("7d6a48"))

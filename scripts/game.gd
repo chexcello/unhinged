@@ -12,13 +12,30 @@ const RiverScene := preload("res://scenes/river.tscn")
 const AnimalScene := preload("res://scenes/animal.tscn")
 const CropScene := preload("res://scenes/crop.tscn")
 const HomeInteriorScene := preload("res://scenes/home_interior.tscn")
-const DAY_SECONDS := 105.0
-const NIGHT_SECONDS := 80.0
+# Phase 3 systems
+const ItemDB := preload("res://scripts/item_db.gd")
+const RecipeDB := preload("res://scripts/recipe_db.gd")
+const Biomes := preload("res://scripts/biomes.gd")
+const NpcDB := preload("res://scripts/npc_db.gd")
+const BuildingScript := preload("res://scripts/building.gd")
+const ProgressionScript := preload("res://scripts/progression.gd")
+const VillageScript := preload("res://scripts/village.gd")
+const FeaturesScript := preload("res://scripts/world_features.gd")
+const ServicesScript := preload("res://scripts/village_services.gd")
+const BossScript := preload("res://scripts/boss.gd")
+const WispScript := preload("res://scripts/wisp.gd")
+
+const DAY_SECONDS := 240.0
+const NIGHT_SECONDS := 150.0
+const DAYS_PER_SEASON := 7
+const DUSK_WARNING := 0.8
 const COOKING_SECONDS := 1.65
 const CHEST_RESTOCK_DAWNS := 2
 const WORLD_SIZE := Vector2(4096, 3072)
 const WORLD_SCALE := Vector2(4096.0 / 2880.0, 3072.0 / 1920.0)
 const SAVE_PATH := "user://unhinged_progress.json"
+const SAVE_VERSION := 2
+const TOOL_REACH := 110.0
 const TREASURE_DEFINITIONS := [
 	{"position": Vector2(360, 320), "kind": "supply", "name": "OLD GARDEN CACHE", "weapon": &"", "rarity": "COMMON", "hold": 0.7},
 	{"position": Vector2(1270, 400), "kind": "weapon", "name": "POCKET PISTOL BLUEPRINT", "weapon": &"pistol", "rarity": "COMMON", "hold": 1.1},
@@ -29,8 +46,49 @@ const TREASURE_DEFINITIONS := [
 	{"position": Vector2(1440, 1640), "kind": "weapon", "name": "ANGER TUBE BLUEPRINT", "weapon": &"rocket", "rarity": "EPIC", "hold": 2.7},
 	{"position": Vector2(700, 960), "kind": "weapon", "name": "LASER POINTER BLUEPRINT", "weapon": &"laser", "rarity": "LEGENDARY", "hold": 3.6},
 	{"position": Vector2(2180, 960), "kind": "weapon", "name": "RETURN TO SENDER BLUEPRINT", "weapon": &"boomerang", "rarity": "EPIC", "hold": 2.8},
-	{"position": Vector2(2380, 980), "kind": "xp", "name": "OLD XP RELIC", "weapon": &"", "rarity": "RARE", "hold": 1.5}
+	{"position": Vector2(2380, 980), "kind": "xp", "name": "OLD XP RELIC", "weapon": &"", "rarity": "RARE", "hold": 1.5},
+	# Phase 3 hidden treasure areas (not shown on the map until found).
+	{"position": Vector2(2790, 840), "kind": "hoard", "name": "GROTTO HOARD", "weapon": &"", "rarity": "EPIC", "hold": 2.4, "hidden": true, "loot": {"crystals": 3, "moonstone": 1, "coins": 60}},
+	{"position": Vector2(170, 1840), "kind": "hoard", "name": "SUNKEN COFFER", "weapon": &"", "rarity": "RARE", "hold": 2.0, "hidden": true, "loot": {"bog_moss": 4, "glowcap": 2, "coins": 45}},
+	{"position": Vector2(2790, 140), "kind": "hoard", "name": "MINER'S LAST STASH", "weapon": &"", "rarity": "RARE", "hold": 2.0, "hidden": true, "loot": {"gold_ore": 4, "iron_bar": 2, "coins": 40}},
+	{"position": Vector2(150, 130), "kind": "hoard", "name": "HOLLOW STUMP CACHE", "weapon": &"", "rarity": "UNCOMMON", "hold": 1.6, "hidden": true, "loot": {"elderwood": 2, "glow_seeds": 1, "coins": 30}},
+	{"position": Vector2(2790, 1850), "kind": "hoard", "name": "KING'S TITHE", "weapon": &"", "rarity": "LEGENDARY", "hold": 3.0, "hidden": true, "loot": {"relic_shard": 4, "gold_bar": 2, "coins": 120}},
 ]
+const POND_SPECS := [
+	{"at": Vector2(560, 1180), "radius": Vector2(150, 92)},
+	{"at": Vector2(2310, 1220), "radius": Vector2(180, 112)},
+	{"at": Vector2(900, 420), "radius": Vector2(104, 72)},
+	{"at": Vector2(260, 1220), "radius": Vector2(104, 68)},
+	{"at": Vector2(940, 1470), "radius": Vector2(132, 84)},
+	{"at": Vector2(1960, 390), "radius": Vector2(126, 76)},
+	{"at": Vector2(2690, 1320), "radius": Vector2(112, 74)},
+	{"at": Vector2(740, 420), "radius": Vector2(84, 56)},
+	{"at": Vector2(1980, 1510), "radius": Vector2(104, 66)},
+	{"at": Vector2(2700, 1060), "radius": Vector2(64, 44)},
+]
+const WILDLIFE_SPECS := [
+	{"kind":"chicken", "at":Vector2(980, 1120)}, {"kind":"chicken", "at":Vector2(1720, 1170)}, {"kind":"deer", "at":Vector2(700, 720)},
+	{"kind":"deer", "at":Vector2(2220, 720)}, {"kind":"boar", "at":Vector2(2040, 1420)}, {"kind":"chicken", "at":Vector2(900, 1370)},
+	{"kind":"deer", "at":Vector2(420, 520)}, {"kind":"deer", "at":Vector2(1000, 280)}, {"kind":"boar", "at":Vector2(560, 1560)},
+	{"kind":"chicken", "at":Vector2(1250, 1500)}, {"kind":"boar", "at":Vector2(2450, 1500)}, {"kind":"deer", "at":Vector2(1700, 520)},
+]
+const BIOME_ENEMIES := {
+	"grassland": ["melee", "fast", "ranged", "slime", "explosive"],
+	"forest": ["melee", "hound", "slime", "ranged"],
+	"mines": ["golem", "bat", "heavy", "fast"],
+	"caves": ["bat", "golem", "skeleton", "wraith"],
+	"ruins": ["skeleton", "summoner", "wraith", "heavy"],
+	"gloomfen": ["lurker", "slime", "bat", "explosive"],
+}
+const MINI_LOOT := {
+	"rootmaw": {"elderwood": 4, "hide": 4, "coins": 80, "crystals": 1},
+	"crag_golem": {"gold_ore": 6, "iron_bar": 4, "coins": 100, "crystals": 1},
+	"bog_mother": {"bog_moss": 6, "glowcap": 4, "crystals": 2, "coins": 100},
+}
+const BOSS_LOOT := {
+	"gobblegloom": {"gloom_heart": 1, "crystals": 5, "moonstone": 2, "coins": 250},
+	"hollow_king": {"hollow_crown": 1, "moonstone": 4, "gold_bar": 4, "coins": 400},
+}
 
 var player: UnhingedPlayer
 var hud: CanvasLayer
@@ -53,7 +111,7 @@ var level_choice_open := false
 var treasure_prompt_timer := 0.0
 var is_night := false
 var day_clock := 0.0
-var inventory: Dictionary = {"wood": 0, "stone": 0, "seeds": 6, "produce": 0, "raw_meat": 0, "cooked_meat": 0, "scrap": 0, "crystals": 0}
+var inventory: Dictionary = {"wood": 0, "stone": 0, "seeds": 6, "raw_meat": 0, "cooked_meat": 0, "scrap": 0, "crystals": 0, "coins": 20}
 var home: Node2D
 var interior: Node2D
 var arena: Node2D
@@ -72,6 +130,39 @@ var save_timer := 0.0
 var tutorial_seen := false
 var tutorial_open := false
 var treasure_nodes: Array[Area2D] = []
+# --- Phase 3 state ---
+var day_count := 1
+var night_wave := 0
+var night_waves_total := 2
+var night_kind := "normal"
+var dusk_warned := false
+var weather := "clear"
+var buffs: Dictionary = {}
+var regen_timer := 0.0
+var tools: Dictionary = {"axe": 0, "pickaxe": 0, "hoe": 0, "can": 0, "rod": 0}
+var home_level := 1
+var selected_seed := "seeds"
+var cooking_queue: Dictionary = {}
+var progression: Node
+var building: Node2D
+var village: Node2D
+var features: Node2D
+var services: Node
+var menu_open := ""
+var journal_page := 0
+var fishing: Dictionary = {}
+var tool_cooldown := 0.0
+var explore_timer := 0.0
+var territory_timer := 0.0
+var lair_timer := 0.0
+var hud_info_timer := 0.0
+var last_walk_position := Vector2.ZERO
+var walk_accumulator := 0.0
+var night_cache: Area2D
+var wildlife_nodes: Dictionary = {}
+var crop_root: Node2D
+var actors_root: Node2D
+var loading := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -87,6 +178,18 @@ func _ready() -> void:
 	hud_view.upgrade_selected.connect(_on_upgrade_selected)
 	hud_view.craft_selected.connect(_on_craft_selected)
 	hud_view.tutorial_closed.connect(_on_tutorial_closed)
+	hud_view.menu_selected.connect(_on_menu_selected)
+	hud_view.menu_closed.connect(_on_menu_closed)
+	progression = Node.new()
+	progression.name = "Progression"
+	progression.set_script(ProgressionScript)
+	add_child(progression)
+	progression.achievement_unlocked.connect(_on_achievement)
+	services = Node.new()
+	services.name = "Services"
+	services.set_script(ServicesScript)
+	add_child(services)
+	services.call("setup", self)
 	effects = Node2D.new()
 	effects.name = "Effects"
 	effects.set_script(EffectsScript)
@@ -100,25 +203,36 @@ func _ready() -> void:
 	_spawn_treasures()
 	_build_world_life()
 	_load_progress()
+	last_walk_position = player.global_position
 	if not tutorial_seen:
 		tutorial_open = true
 		hud_view.call("show_tutorial")
 		get_tree().paused = true
 	_update_hud()
+	_push_hud_info()
 
 func _process(delta: float) -> void:
 	if get_tree().paused: return
 	_tick_cooking(delta)
+	_tick_buffs(delta)
+	_tick_fishing(delta)
+	tool_cooldown = maxf(0.0, tool_cooldown - delta)
 	save_timer -= delta
 	if save_timer <= 0.0:
 		save_timer = 4.0
 		_save_progress()
 	_update_day_night(delta)
+	_track_exploration(delta)
+	_update_territories(delta)
 	if map_open: hud_view.call("set_map_player", player.global_position, in_home)
 	treasure_prompt_timer -= delta
 	if treasure_prompt_timer <= 0.0:
 		treasure_prompt_timer = 0.14
 		_update_treasure_prompt()
+	hud_info_timer -= delta
+	if hud_info_timer <= 0.0:
+		hud_info_timer = 0.1
+		_push_hud_info()
 	message_timer = maxf(0.0, message_timer - delta)
 	if message_timer <= 0.0 and not in_intermission and not level_choice_open:
 		_update_hud()
@@ -127,27 +241,107 @@ func _process(delta: float) -> void:
 		intermission_timer -= delta
 		if intermission_timer <= 0.0:
 			in_intermission = false
-			wave += 1
 			_begin_wave()
 		return
 	if not is_night or in_home: return
 	if remaining_to_spawn > 0:
 		spawn_timer -= delta
-		if spawn_timer <= 0.0 and get_tree().get_nodes_in_group("enemies").size() < 10:
-			spawn_timer = maxf(0.24, 0.68 - wave * 0.025)
-			spawn_enemy_type(_pick_enemy_type(), _pick_spawn_position())
+		if spawn_timer <= 0.0 and _hostile_count() < 10 + mini(6, day_count / 3):
+			spawn_timer = maxf(0.22, 0.68 - wave * 0.025)
+			_spawn_night_enemy()
 			remaining_to_spawn -= 1
-	elif get_tree().get_nodes_in_group("enemies").is_empty():
-		in_intermission = true
-		intermission_timer = 3.5
-		message_timer = 3.5
-		_update_hud("%s CLEAR! CATCH YOUR BREATH" % _wave_name().to_upper())
+	elif _hostile_count() == 0 and night_wave > 0:
+		if night_wave < night_waves_total:
+			in_intermission = true
+			intermission_timer = 5.0
+			message_timer = 4.0
+			_update_hud("%s CLEAR! CATCH YOUR BREATH" % _wave_name().to_upper())
+		elif night_wave == night_waves_total:
+			night_wave += 1
+			message_timer = 4.0
+			_update_hud("THE NIGHT GOES QUIET... FOR NOW")
+
+func _hostile_count() -> int:
+	var count := 0
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(enemy) and not enemy.get("territory"): count += 1
+	return count
+
+# ---------------------------------------------------------------------------
+# Waves, nights and threat
+# ---------------------------------------------------------------------------
+func _threat() -> int:
+	return day_count + maxi(0, night_wave - 1) + (2 if night_kind == "blood" else 0)
 
 func _begin_wave() -> void:
-	remaining_to_spawn = 5 + wave * 2
+	night_wave += 1
+	wave = _threat()
+	remaining_to_spawn = 5 + wave * 2 + (6 if night_kind == "blood" else 0)
 	spawn_timer = 0.15
 	message_timer = 2.1
 	_update_hud("%s - HERE THEY COME" % _wave_name().to_upper())
+
+func _start_night() -> void:
+	is_night = true
+	day_clock = 0.0
+	night_wave = 0
+	night_waves_total = mini(6, 2 + day_count / 3)
+	_begin_wave()
+	match night_kind:
+		"boss":
+			var boss_id := _tonights_boss()
+			if not boss_id.is_empty():
+				summon_boss(boss_id, player.global_position + Vector2.RIGHT.rotated(randf() * TAU) * 460.0)
+		"blood":
+			_update_hud("BLOOD MOON! ELITES PROWL - DOUBLE REWARDS")
+			message_timer = 4.0
+		"wisp":
+			for i in 7:
+				var wisp := Node2D.new()
+				wisp.set_script(WispScript)
+				wisp.global_position = _random_open_point(player.global_position, 300.0, 900.0)
+				actors_root.add_child(wisp)
+			_update_hud("LANTERN WISPS DRIFT IN THE DARK - CATCH THEM!")
+			message_timer = 4.0
+	_spawn_night_cache()
+	if is_instance_valid(hud_view): hud_view.call("show_banner", "NIGHT %d" % day_count, _night_description())
+
+func _night_description() -> String:
+	match night_kind:
+		"boss": return "%s RISES TONIGHT" % BossScript.NAMES.get(_tonights_boss(), "SOMETHING")
+		"blood": return "BLOOD MOON - ELITES AND DOUBLE LOOT"
+		"wisp": return "WISP NIGHT - CATCH LANTERN WISPS FOR MOONSTONE"
+	return "SURVIVE %d WAVES - A MOONLIT CACHE APPEARED" % night_waves_total
+
+func _tonights_boss() -> String:
+	if day_count % 10 == 0 and not progression.call("is_defeated", "hollow_king"): return "hollow_king"
+	if day_count % 5 == 0 and not progression.call("is_defeated", "gobblegloom"): return "gobblegloom"
+	if day_count % 10 == 0 and day_count >= 15: return "hollow_king" if (day_count / 10) % 2 == 0 else "gobblegloom"
+	return ""
+
+func forecast_night(day: int) -> String:
+	var saved := day_count
+	day_count = day
+	var kind := "normal"
+	if not _tonights_boss().is_empty(): kind = "boss: " + str(BossScript.NAMES.get(_tonights_boss(), "boss"))
+	elif day % 6 == 0: kind = "blood moon"
+	elif day > 1 and (day * 7919) % 4 == 1: kind = "lantern wisps"
+	else: kind = "quiet"
+	day_count = saved
+	return kind
+
+func _plan_night() -> void:
+	if not _tonights_boss().is_empty(): night_kind = "boss"
+	elif day_count % 6 == 0: night_kind = "blood"
+	elif day_count > 1 and (day_count * 7919) % 4 == 1: night_kind = "wisp"
+	else: night_kind = "normal"
+
+func _spawn_night_enemy() -> void:
+	var type_name := _pick_enemy_type()
+	var enemy := spawn_enemy_type(type_name, _pick_spawn_position())
+	if enemy == null: return
+	var elite_chance := minf(0.35, 0.025 * day_count) * (3.0 if night_kind == "blood" else 1.0)
+	if day_count >= 2 and randf() < elite_chance: enemy.call("make_elite")
 
 func _build_world_life() -> void:
 	atmosphere = CanvasModulate.new()
@@ -160,17 +354,7 @@ func _build_world_life() -> void:
 	river.z_index = -3
 	add_child(river)
 	outdoor_nodes.append(river)
-	for spec in [
-		{"at": Vector2(560, 1180), "radius": Vector2(150, 92)},
-		{"at": Vector2(2310, 1220), "radius": Vector2(180, 112)},
-		{"at": Vector2(900, 420), "radius": Vector2(104, 72)},
-		{"at": Vector2(260, 1220), "radius": Vector2(104, 68)},
-		{"at": Vector2(940, 1470), "radius": Vector2(132, 84)},
-		{"at": Vector2(1960, 390), "radius": Vector2(126, 76)},
-		{"at": Vector2(2690, 1320), "radius": Vector2(112, 74)},
-		{"at": Vector2(740, 420), "radius": Vector2(84, 56)},
-		{"at": Vector2(1980, 1510), "radius": Vector2(104, 66)}
-	]:
+	for spec in POND_SPECS:
 		var pond := WaterScene.instantiate()
 		pond.position = _world_point(spec.at)
 		pond.scale = WORLD_SCALE
@@ -178,28 +362,68 @@ func _build_world_life() -> void:
 		pond.z_index = -2
 		add_child(pond)
 		outdoor_nodes.append(pond)
+	features = Node2D.new()
+	features.name = "WorldFeatures"
+	features.set_script(FeaturesScript)
+	add_child(features)
+	outdoor_nodes.append(features)
+	village = Node2D.new()
+	village.name = "Village"
+	village.set_script(VillageScript)
+	village.position = Biomes.poi_world("village")
+	add_child(village)
+	outdoor_nodes.append(village)
+	building = Node2D.new()
+	building.name = "Building"
+	building.set_script(BuildingScript)
+	add_child(building)
+	outdoor_nodes.append(building)
+	crop_root = Node2D.new()
+	crop_root.name = "Farm"
+	add_child(crop_root)
+	outdoor_nodes.append(crop_root)
 	home = HomeScene.instantiate()
 	home.position = _world_point(Vector2(1440, 960))
 	add_child(home)
 	outdoor_nodes.append(home)
+	actors_root = Node2D.new()
+	actors_root.name = "Actors"
+	add_child(actors_root)
+	outdoor_nodes.append(actors_root)
+	var zones: Array[Rect2] = [Rect2(home.position - Vector2(170, 110), Vector2(340, 240)), Rect2(village.position - Vector2(270, 210), Vector2(540, 400))]
+	for id in ["ruins_altar", "moonwell", "abandoned_cabin", "watchtower", "old_mine"]:
+		zones.append(Rect2(Biomes.poi_world(id) - Vector2(90, 110), Vector2(180, 200)))
+	building.call("setup", self, zones)
+	village.call("spawn_villagers", actors_root)
 	hud_view.call("set_inventory", inventory)
 	hud_view.call("set_map_player", player.global_position, false)
 	player.global_position = _world_point(Vector2(1440, 1010))
 	for at in [Vector2(1290, 1190), Vector2(1360, 1190), Vector2(1430, 1190), Vector2(1500, 1190), Vector2(1570, 1190)]:
-		var crop := CropScene.instantiate()
-		crop.position = _world_point(at)
-		add_child(crop)
-		outdoor_nodes.append(crop)
+		_create_plot(BuildingScript.cell_center(BuildingScript.world_to_cell(_world_point(at))))
 	_spawn_wildlife()
 
+func _create_plot(at: Vector2) -> Node2D:
+	var crop := CropScene.instantiate()
+	crop.position = at
+	crop_root.add_child(crop)
+	crop.set("day_state", self)
+	building.call("register_plot", crop)
+	return crop
+
 func _spawn_wildlife() -> void:
-	for spec in [{"kind":"chicken", "at":Vector2(980, 1120)}, {"kind":"chicken", "at":Vector2(1720, 1170)}, {"kind":"deer", "at":Vector2(700, 720)}, {"kind":"deer", "at":Vector2(2220, 720)}, {"kind":"boar", "at":Vector2(2040, 1420)}, {"kind":"chicken", "at":Vector2(900, 1370)}]:
-		var animal := AnimalScene.instantiate()
-		animal.call("configure", spec.kind)
-		animal.position = _world_point(spec.at)
-		add_child(animal)
-		outdoor_nodes.append(animal)
-		animal.meat_dropped.connect(_on_meat_dropped)
+	for i in WILDLIFE_SPECS.size():
+		_spawn_animal(i)
+
+func _spawn_animal(index: int) -> void:
+	if wildlife_nodes.has(index) and is_instance_valid(wildlife_nodes[index]): return
+	var spec: Dictionary = WILDLIFE_SPECS[index]
+	var animal := AnimalScene.instantiate()
+	animal.call("configure", spec.kind)
+	animal.position = _world_point(spec.at)
+	actors_root.add_child(animal)
+	animal.meat_dropped.connect(_on_meat_dropped.bind(str(spec.kind)))
+	wildlife_nodes[index] = animal
+	if in_home: animal.visible = false
 
 func _update_day_night(delta: float) -> void:
 	day_clock += delta
@@ -207,69 +431,194 @@ func _update_day_night(delta: float) -> void:
 	var phase := clampf(day_clock / phase_length, 0.0, 1.0)
 	var blend := 0.0
 	if is_night:
-		blend = 1.0 - smoothstep(0.78, 1.0, phase)
+		blend = 1.0 - smoothstep(0.85, 1.0, phase)
 	else:
 		blend = smoothstep(0.78, 1.0, phase)
-	if is_instance_valid(atmosphere): atmosphere.color = Color("fff4d8").lerp(Color("777cbd"), blend) if not in_home else Color("fff4d8")
+	var night_color := Color("777cbd") if night_kind != "blood" else Color("b0667a")
+	if is_night and night_kind == "boss": night_color = Color("6a5f9e")
+	if is_instance_valid(atmosphere):
+		var day_color := Color("fff4d8") if weather == "clear" else Color("d8dce8")
+		atmosphere.color = day_color.lerp(night_color, blend) if not in_home else Color("fff4d8")
+	if not is_night and not dusk_warned and phase >= DUSK_WARNING:
+		dusk_warned = true
+		_update_hud("DUSK - NIGHT FALLS IN %d SECONDS. GET READY!" % int(DAY_SECONDS * (1.0 - DUSK_WARNING)))
+		message_timer = 4.5
+		if night_kind != "normal" and is_instance_valid(hud_view): hud_view.call("show_banner", "TONIGHT", _night_description())
 	if day_clock < phase_length: return
-	day_clock = 0.0
 	if is_night:
-		is_night = false
-		for enemy in get_tree().get_nodes_in_group("enemies"): enemy.queue_free()
-		remaining_to_spawn = 0
-		wave += 1
-		_regenerate_world()
-		_update_hud("SUNRISE - CREATURES FLEE; GATHERABLES REGROWN")
+		_dawn()
 	else:
-		is_night = true
-		_begin_wave()
+		_start_night()
+
+func _dawn() -> void:
+	is_night = false
+	day_clock = 0.0
+	dusk_warned = false
+	var boss_fled := false
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy.is_in_group("bosses"): boss_fled = true
+		if not enemy.get("territory") or enemy.is_in_group("bosses"): enemy.queue_free()
+	for wisp in get_tree().get_nodes_in_group("wisps"): wisp.queue_free()
+	if is_instance_valid(night_cache):
+		night_cache.queue_free()
+		night_cache = null
+	remaining_to_spawn = 0
+	in_intermission = false
+	night_wave = 0
+	progression.call("add_stat", "nights_survived")
+	day_count += 1
+	progression.call("add_stat", "days_survived")
+	var old_season := _season_for(day_count - 1)
+	_roll_weather()
+	_regenerate_world()
+	_advance_crops()
+	for i in WILDLIFE_SPECS.size(): _spawn_animal(i)
+	services.call("on_new_day", day_count)
+	_plan_night()
+	wave = day_count
+	var status := "SUNRISE - DAY %d. CREATURES FLEE; GATHERABLES REGROWN" % day_count
+	if boss_fled: status = "SUNRISE - THE BOSS RETREATS INTO THE DARK"
+	if _season() != old_season:
+		hud_view.call("show_banner", ItemDB.SEASONS[_season()], "A NEW SEASON - OUT-OF-SEASON CROPS WITHER")
+	elif night_kind != "normal":
+		hud_view.call("show_banner", "DAY %d" % day_count, "TONIGHT: " + _night_description())
+	_update_hud(status)
+	message_timer = 4.0
+	_save_progress()
+
+func _season() -> int:
+	return _season_for(day_count)
+
+func _season_for(day: int) -> int:
+	return int((day - 1) / DAYS_PER_SEASON) % 4
+
+func _roll_weather() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = day_count * 92821 + 17
+	var roll := rng.randf()
+	if _season() == 3: weather = "snow" if roll < 0.35 else "clear"
+	else: weather = "rain" if roll < (0.3 if _season() == 0 else 0.18) else "clear"
+
+func get_hour() -> float:
+	if is_night: return fposmod(19.0 + day_clock / NIGHT_SECONDS * 11.0, 24.0)
+	return 6.0 + day_clock / DAY_SECONDS * 13.0
+
+func _clock_text() -> String:
+	var hour := get_hour()
+	var h := int(hour)
+	var m := int((hour - h) * 60.0) / 10 * 10
+	return "%02d:%02d" % [h, m]
 
 func _on_blueprint_found(name: String, rarity: String) -> void:
 	_update_hud("%s BLUEPRINT - %s: CRAFT AT HOME" % [rarity, name])
 	message_timer = 4.0
 
-func _on_meat_dropped(amount: int, at: Vector2) -> void:
+func _on_meat_dropped(amount: int, at: Vector2, kind: String = "chicken") -> void:
 	add_inventory("raw_meat", amount)
+	if kind == "chicken": add_inventory("feather", randi_range(1, 2), false)
+	else: add_inventory("hide", randi_range(1, 2), false)
 	spawn_burst(at, Color("ff986f"), 9)
-	_update_hud("RAW MEAT +%d - COOK AT HOME" % amount)
+	_update_hud("RAW MEAT +%d - COOK IT IN A KITCHEN" % amount)
 
-func _near_water() -> bool:
+func _near_water(radius: float = 75.0, point: Vector2 = Vector2.INF) -> Node:
+	var at := player.global_position if point == Vector2.INF else point
 	for water in get_tree().get_nodes_in_group("water_sources"):
-		if water.call("distance_to", player.global_position) < 75.0: return true
-	return false
+		if water.call("distance_to", at) < radius: return water
+	return null
 
 func is_player_sheltered() -> bool:
 	return in_home
 
 func _wave_name() -> String:
 	if is_night:
-		return "NIGHT %d" % wave
-	return "WAVE %d" % wave
+		return "NIGHT %d WAVE %d" % [day_count, night_wave]
+	return "DAY %d" % day_count
 
 func _world_point(base_point: Vector2) -> Vector2:
 	return base_point * WORLD_SCALE
 
-func add_inventory(item: String, amount: int) -> void:
+func add_inventory(item: String, amount: int, announce: bool = true) -> void:
 	if amount <= 0: return
+	if item.begins_with("tool:") or item.begins_with("armor:"):
+		_grant_output(item, 1)
+		return
 	inventory[item] = int(inventory.get(item, 0)) + amount
+	if is_instance_valid(progression):
+		progression.call("mark_seen", item)
+		if item == "coins": progression.call("add_stat", "coins_earned", amount)
 	if is_instance_valid(hud_view): hud_view.call("set_inventory", inventory)
-	var item_names := {"wood":"WOOD", "stone":"STONE", "raw_meat":"RAW MEAT", "cooked_meat":"COOKED MEAT", "seeds":"SEEDS", "produce":"PRODUCE", "scrap":"SCRAP", "crystals":"CRYSTALS"}
-	_update_hud("+%d %s STORED" % [amount, str(item_names.get(item, item.to_upper()))])
-	message_timer = 2.0
-	_save_progress()
+	if announce:
+		_update_hud("+%d %s STORED" % [amount, ItemDB.item_name(item)])
+		message_timer = 2.0
+	if not loading: _save_progress()
 
+func remove_inventory(item: String, amount: int) -> bool:
+	if int(inventory.get(item, 0)) < amount: return false
+	inventory[item] = int(inventory.get(item, 0)) - amount
+	if int(inventory[item]) <= 0 and item not in ["wood", "stone", "seeds", "raw_meat", "cooked_meat", "scrap", "crystals", "coins"]:
+		inventory.erase(item)
+	if is_instance_valid(hud_view): hud_view.call("set_inventory", inventory)
+	return true
+
+func count(item: String) -> int:
+	return int(inventory.get(item, 0))
+
+func toast(text: String, seconds: float = 2.4) -> void:
+	_update_hud(text)
+	message_timer = seconds
+
+# ---------------------------------------------------------------------------
+# Interaction (E) and stations
+# ---------------------------------------------------------------------------
 func _nearest_station() -> Node2D:
 	var nearest: Node2D
 	var best := 90.0
 	for station in get_tree().get_nodes_in_group("stations"):
+		if not station.is_visible_in_tree(): continue
 		var distance: float = station.global_position.distance_to(player.global_position)
 		if distance < best:
 			best = distance
 			nearest = station
 	return nearest
 
+func _nearest_villager(radius: float = 64.0) -> Node2D:
+	var nearest: Node2D
+	var best := radius
+	for villager in get_tree().get_nodes_in_group("villagers"):
+		if not villager.call("can_talk") or in_home: continue
+		var distance: float = villager.global_position.distance_to(player.global_position)
+		if distance < best:
+			best = distance
+			nearest = villager
+	return nearest
+
+func _nearest_crop(point: Vector2, radius: float) -> Node2D:
+	var nearest: Node2D
+	var best := radius
+	for crop in get_tree().get_nodes_in_group("crops"):
+		var distance: float = crop.global_position.distance_to(point)
+		if distance < best:
+			best = distance
+			nearest = crop
+	return nearest
+
 func _interact() -> void:
-	if _near_water():
+	var villager := _nearest_villager()
+	if villager:
+		services.call("open_npc", villager.npc_id)
+		return
+	if not in_home and player.global_position.distance_to(Biomes.poi_world("ruins_altar")) < 130.0:
+		_use_altar()
+		return
+	var station := _nearest_station()
+	if station and station.global_position.distance_to(player.global_position) < 70.0:
+		_use_station(station)
+		return
+	var nearest_crop := _nearest_crop(player.global_position, 62.0)
+	if nearest_crop and not in_home:
+		_work_crop(nearest_crop)
+		return
+	if _near_water() and not in_home:
 		if player.health < player.max_health:
 			player.heal(1)
 			_update_hud("FRESH WATER - YOU FEEL RESTORED")
@@ -277,54 +626,58 @@ func _interact() -> void:
 			_update_hud("FRESH WATER - ALREADY FEELING FINE")
 		message_timer = 2.0
 		return
-	var nearest_crop: Node2D
-	var crop_distance := 62.0
-	for crop in get_tree().get_nodes_in_group("crops"):
-		var distance: float = crop.global_position.distance_to(player.global_position)
-		if distance < crop_distance:
-			crop_distance = distance
-			nearest_crop = crop
-	if nearest_crop:
-		if nearest_crop.call("is_ready_to_harvest"):
-			nearest_crop.call("harvest")
-			add_inventory("produce", 1)
-			_update_hud("HARVESTED PRODUCE +1")
-		elif not nearest_crop.get("planted") and int(inventory.seeds) > 0:
-			nearest_crop.call("plant", self)
-			inventory.seeds = int(inventory.seeds) - 1
-			hud_view.call("set_inventory", inventory)
-			_save_progress()
-			_update_hud("PLANTED A SEED - GROWS DURING THE DAY")
-		else: _update_hud("CROP NEEDS DAYLIGHT" if nearest_crop.get("planted") else "NO SEEDS LEFT")
-		message_timer = 2.0
-		return
-	var station := _nearest_station()
 	if not station: return
 	_use_station(station)
 
 func _use_station(station: Node2D) -> void:
 	match station.get_meta("kind"):
 		&"door": _toggle_home()
-		&"bed":
-			day_clock = 0.0
-			is_night = not is_night
-			if is_night:
-				_begin_wave()
-			else:
-				for enemy in get_tree().get_nodes_in_group("enemies"): enemy.queue_free()
-				remaining_to_spawn = 0
-				_regenerate_world()
-				_update_hud("YOU WAKE UP - GATHERABLES REGROWN")
-			_save_progress()
-		&"stove":
-			_cook_food()
-		&"cooker":
-			if cooker_built: _cook_food()
-			else: _update_hud("CRAFT A COOKER AT THE WORKBENCH FIRST")
+		&"bed": _sleep()
+		&"stove", &"cooker":
+			if cooker_built: open_crafting("kitchen")
+			else: toast("CRAFT A STONE COOKER AT THE WORKBENCH FIRST")
+		&"kitchen": open_crafting("kitchen")
 		&"bench": _show_craft_panel()
+		&"forge": open_crafting("forge")
+		&"anvil": open_crafting("anvil")
+		&"chest":
+			var structure: Node2D = station.get_meta("structure")
+			services.call("open_storage", structure)
+		&"home_chest": services.call("open_storage", null)
+		&"structure_door":
+			var door: Node2D = station.get_meta("structure")
+			toast("DOOR OPENED" if door.call("toggle_door") else "DOOR CLOSED", 1.2)
+			_save_progress()
+
+func _sleep() -> void:
+	if not is_night:
+		day_clock = DAY_SECONDS * DUSK_WARNING
+		dusk_warned = false
+		toast("YOU NAP UNTIL DUSK - NIGHT IS COMING")
+	else:
+		if not get_tree().get_nodes_in_group("bosses").is_empty():
+			toast("YOU CAN'T SLEEP WITH A BOSS ROAMING OUTSIDE!")
+			return
+		player.heal(player.max_health)
+		_dawn()
+		_update_hud("YOU WAKE UP RESTED - DAY %d" % day_count)
+	_save_progress()
+
+func _use_altar() -> void:
+	if not get_tree().get_nodes_in_group("bosses").is_empty():
+		toast("A BOSS IS ALREADY AWAKE!")
+		return
+	if count("relic_shard") < 5:
+		toast("THE HOLLOW ALTAR HUNGERS - OFFER 5 RELIC SHARDS (%d/5)" % count("relic_shard"), 3.0)
+		return
+	remove_inventory("relic_shard", 5)
+	summon_boss("hollow_king", Biomes.poi_world("ruins_altar") + Vector2(0, -150))
+	toast("THE HOLLOW KING AWAKENS!", 3.5)
 
 func _toggle_home() -> void:
 	if not in_home:
+		_cancel_fishing()
+		_set_build_mode(false)
 		outside_position = player.global_position
 		in_home = true
 		for node in outdoor_nodes:
@@ -335,6 +688,7 @@ func _toggle_home() -> void:
 		interior = HomeInteriorScene.instantiate()
 		interior.position = Vector2(5000,5000)
 		add_child(interior)
+		interior.call("set_home_level", home_level)
 		if cooking_timer > 0.0:
 			interior.call("start_cooking", cooking_timer)
 		player.z_index = 2
@@ -371,27 +725,154 @@ func _toggle_home() -> void:
 		_update_hud("BACK OUTSIDE - E TO RETURN HOME")
 	_save_progress()
 
-func _cook_food() -> void:
-	if not cooker_built:
-		_update_hud("BUILD A COOKER AT THE WORKBENCH")
-		return
-	if cooking_timer > 0.0:
-		_update_hud("COOKER IS BUSY - %d MEALS COOKING" % pending_meals)
-		return
-	var meat := int(inventory.raw_meat)
-	var produce := int(inventory.produce)
-	var cooked := meat + produce
-	if cooked <= 0:
-		_update_hud("COOKER: NO RAW MEAT OR PRODUCE")
-		return
-	inventory.raw_meat = 0
-	inventory.produce = 0
-	pending_meals = cooked
-	cooking_timer = COOKING_SECONDS
-	if is_instance_valid(interior): interior.call("start_cooking", cooking_timer)
+# ---------------------------------------------------------------------------
+# Crafting
+# ---------------------------------------------------------------------------
+func _show_craft_panel() -> void:
+	open_crafting("workbench")
+
+func recipe_hidden(recipe: Dictionary) -> bool:
+	var out := str(recipe.out)
+	var parts := out.split(":")
+	match parts[0]:
+		"tool": return int(tools.get(parts[1], 0)) >= int(parts[2])
+		"armor": return player.armor_tier >= int(parts[1])
+		"weapon": return _weapon_owned(StringName(parts[1]))
+		"home": return home_level >= int(parts[1])
+		"special":
+			if parts[1] == "cooker": return cooker_built
+	return false
+
+func _weapon_owned(weapon_id: StringName) -> bool:
+	var list: Array = player.weapons.get("weapons")
+	for i in list.size():
+		if list[i].id == weapon_id: return bool(player.weapons.get("unlocked")[i])
+	return false
+
+func can_afford(costs: Dictionary) -> bool:
+	for item in costs.keys():
+		if count(str(item)) < int(costs[item]): return false
+	return true
+
+func cost_text(costs: Dictionary) -> String:
+	var parts: Array = []
+	for item in costs.keys():
+		parts.append("%d %s (%d)" % [int(costs[item]), ItemDB.item_name(str(item)), count(str(item))])
+	return " + ".join(parts)
+
+func _output_name(out: String, qty: int) -> String:
+	var parts := out.split(":")
+	match parts[0]:
+		"tool": return ItemDB.tool_name(parts[1], int(parts[2]))
+		"armor": return ItemDB.tool_name("armor", int(parts[1]))
+		"weapon":
+			var list: Array = player.weapons.get("weapons")
+			for data in list:
+				if str(data.id) == parts[1]: return data.display_name
+			return parts[1].to_upper()
+		"home": return "COTTAGE EXTENSION" if parts[1] == "2" else "GRAND HALL"
+		"special":
+			match parts[1]:
+				"cooker": return "STONE COOKER"
+				"ammo": return "AMMO PACK (+30 ALL GUNS)"
+				"summon_gobblegloom": return "GLOOM BAIT (SUMMON BOSS)"
+	return ("%s x%d" % [ItemDB.item_name(out), qty]) if qty > 1 else ItemDB.item_name(out)
+
+func open_crafting(station: String) -> void:
+	var rows: Array = []
+	if station == "workbench":
+		var choices: Array[Dictionary] = player.weapons.call("craft_options", count("scrap"), count("crystals"))
+		for choice in choices:
+			rows.append({"id": "bp:" + str(choice.id), "name": str(choice.name), "tag": str(choice.rarity), "detail": "%d SCRAP + %d CRYSTALS" % [int(choice.scrap), int(choice.crystals)], "ready": bool(choice.ready)})
+	var locked: Array = []
+	for recipe in RecipeDB.for_station(station):
+		if recipe_hidden(recipe): continue
+		var unlocked: bool = progression.call("unlock_met", str(recipe.unlock), home_level, day_count)
+		if unlocked:
+			rows.append({"id": str(recipe.id), "name": _output_name(str(recipe.out), int(recipe.qty)), "tag": "READY" if can_afford(recipe.in) else "", "detail": cost_text(recipe.in), "ready": can_afford(recipe.in)})
+		else:
+			locked.append({"id": "locked", "name": "??? LOCKED RECIPE", "tag": "LOCKED", "detail": RecipeDB.describe_unlock(str(recipe.unlock)), "ready": false})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return bool(a.ready) and not bool(b.ready))
+	rows.append_array(locked.slice(0, 4))
+	var title: String = RecipeDB.STATIONS[station]
+	if station == "kitchen" and cooking_timer > 0.0: title += "  -  COOKING..."
+	_open_menu("craft:" + station, title, "SCRAP %d   CRYSTALS %d   COINS %d" % [count("scrap"), count("crystals"), count("coins")], rows, "CLICK TO CRAFT  -  ESC TO CLOSE")
+
+func craft_recipe(recipe_id: String) -> bool:
+	var recipe := RecipeDB.find(recipe_id)
+	if recipe.is_empty() or recipe_hidden(recipe): return false
+	if not progression.call("unlock_met", str(recipe.unlock), home_level, day_count): return false
+	if not can_afford(recipe.in):
+		toast("NOT ENOUGH MATERIALS")
+		return false
+	for item in recipe.in.keys(): remove_inventory(str(item), int(recipe.in[item]))
+	progression.call("add_stat", "items_crafted")
+	if recipe.station == "kitchen":
+		var out_id := str(recipe.out)
+		cooking_queue[out_id] = int(cooking_queue.get(out_id, 0)) + int(recipe.qty)
+		pending_meals += int(recipe.qty)
+		cooking_timer += COOKING_SECONDS
+		if is_instance_valid(interior): interior.call("start_cooking", cooking_timer)
+		toast("COOKING %s..." % _output_name(out_id, int(recipe.qty)), COOKING_SECONDS)
+	else:
+		_grant_output(str(recipe.out), int(recipe.qty))
+	_save_progress()
+	return true
+
+func _grant_output(out: String, qty: int) -> void:
+	var parts := out.split(":")
+	match parts[0]:
+		"tool":
+			tools[parts[1]] = maxi(int(tools.get(parts[1], 0)), int(parts[2]))
+			toast("CRAFTED " + ItemDB.tool_name(parts[1], int(parts[2])))
+		"armor":
+			if int(parts[1]) > player.armor_tier: player.set_armor(int(parts[1]))
+			toast("EQUIPPED " + ItemDB.tool_name("armor", int(parts[1])))
+		"weapon":
+			player.weapons.call("unlock_id", StringName(parts[1]))
+		"home":
+			home_level = maxi(home_level, int(parts[1]))
+			home.call("set_home_level", home_level)
+			if is_instance_valid(interior):
+				interior.queue_free()
+				interior = HomeInteriorScene.instantiate()
+				interior.position = Vector2(5000, 5000)
+				add_child(interior)
+				interior.call("set_home_level", home_level)
+			hud_view.call("show_banner", "HOME UPGRADED", _output_name(out, 1))
+		"special":
+			match parts[1]:
+				"cooker":
+					cooker_built = true
+					toast("COOKER BUILT - USE THE HEARTH TO COOK")
+				"ammo":
+					player.weapons.call("add_ammo", 30)
+					toast("AMMO RESTOCKED")
+				"summon_gobblegloom":
+					if in_home:
+						add_inventory("bog_moss", 5, false)
+						toast("USE GLOOM BAIT OUTSIDE")
+					else:
+						summon_boss("gobblegloom", player.global_position + Vector2(0, -380))
+						toast("GOBBLEGLOOM SMELLS THE BAIT!")
+		_:
+			add_inventory(out, qty, false)
+			toast("CRAFTED " + _output_name(out, qty))
+
+func _on_craft_selected(weapon_id: StringName) -> void:
+	# Legacy workbench signal path (blueprint weapons, sword, cooker, seeds).
+	var id := str(weapon_id)
+	match id:
+		"craft_sword", "craft_cooker": craft_recipe(id)
+		"craft_seeds": craft_recipe("seed_turnip")
+		_:
+			var result: Dictionary = player.weapons.call("craft_weapon", weapon_id, count("scrap"), count("crystals"))
+			if not result.is_empty():
+				remove_inventory("scrap", int(result.scrap))
+				remove_inventory("crystals", int(result.crystals))
+				progression.call("add_stat", "items_crafted")
+				_update_hud("CRAFTED %s" % player.weapons.get("weapons")[player.weapons.get("weapon_index")].display_name)
 	hud_view.call("set_inventory", inventory)
-	_update_hud("COOKING %d MEALS - WATCH THE HEARTH" % cooked)
-	message_timer = COOKING_SECONDS
 	_save_progress()
 
 func _tick_cooking(delta: float) -> void:
@@ -400,34 +881,447 @@ func _tick_cooking(delta: float) -> void:
 	if cooking_timer > 0.0 or pending_meals <= 0: return
 	var cooked := pending_meals
 	pending_meals = 0
-	inventory.cooked_meat = int(inventory.cooked_meat) + cooked
+	for item in cooking_queue.keys():
+		add_inventory(str(item), int(cooking_queue[item]), false)
+	progression.call("add_stat", "meals_cooked", cooked)
+	cooking_queue.clear()
 	if is_instance_valid(hud_view): hud_view.call("set_inventory", inventory)
 	_update_hud("COOKED %d MEALS - PRESS F TO EAT" % cooked)
 	message_timer = 2.5
 	_save_progress()
 
+# ---------------------------------------------------------------------------
+# Food and buffs
+# ---------------------------------------------------------------------------
+func open_food_menu() -> void:
+	var rows: Array = []
+	for id in ItemDB.sorted_ids(inventory):
+		if not ItemDB.is_food(id): continue
+		var def: Dictionary = ItemDB.ITEMS[id]
+		var detail := "HEALS %.1f HEARTS" % (float(def.heal) / 2.0)
+		if def.has("buffs"): detail += "  +  " + ", ".join(def.buffs).to_upper() + " %ds" % int(def.time)
+		rows.append({"id": id, "name": "%s x%d" % [ItemDB.item_name(id), count(id)], "tag": "FOOD", "detail": detail, "ready": true})
+	if rows.is_empty():
+		if count("raw_meat") > 0: toast("RAW MEAT ISN'T SAFE TO EAT - COOK IT FIRST")
+		else: toast("NO FOOD YET - HUNT, FISH, FORAGE OR GROW CROPS")
+		return
+	_open_menu("eat", "EAT SOMETHING", "FOOD HEALS AND GIVES TEMPORARY BUFFS", rows, "CLICK TO EAT  -  ESC TO CLOSE")
+
+func eat(id: String) -> bool:
+	if not ItemDB.is_food(id) or count(id) <= 0: return false
+	remove_inventory(id, 1)
+	var def: Dictionary = ItemDB.ITEMS[id]
+	player.heal(int(def.heal))
+	if def.has("buffs"):
+		for buff in def.buffs: add_buff(str(buff), float(def.time))
+	toast("THAT HIT THE SPOT - " + ItemDB.item_name(id))
+	_save_progress()
+	return true
+
+func add_buff(buff: String, seconds: float) -> void:
+	buffs[buff] = maxf(float(buffs.get(buff, 0.0)), seconds)
+	_apply_buffs()
+
+func _tick_buffs(delta: float) -> void:
+	if buffs.is_empty(): return
+	for key in buffs.keys():
+		buffs[key] = float(buffs[key]) - delta
+		if buffs[key] <= 0.0: buffs.erase(key)
+	if buffs.has("regen"):
+		regen_timer -= delta
+		if regen_timer <= 0.0:
+			regen_timer = 6.0
+			if player.health < player.max_health: player.heal(1)
+	_apply_buffs()
+
+func _apply_buffs() -> void:
+	player.buff_speed = 0.22 if buffs.has("speed") else 0.0
+	player.buff_damage = 1 if buffs.has("combat") else 0
+	player.buff_crit = 0.12 if buffs.has("combat") else 0.0
+
+# ---------------------------------------------------------------------------
+# Gathering tools, farming and fishing (right mouse)
+# ---------------------------------------------------------------------------
+func resolve_gather_power(node: Node2D, power: int) -> int:
+	var tool: String = node.call("required_tool")
+	var tier: int = node.call("required_tier")
+	var owned := int(tools.get(tool, 0)) if tool != "hand" else 9
+	if owned < tier:
+		toast("NEEDS A %s" % ItemDB.tool_name(tool, tier), 1.8)
+		return 0
+	var final := power
+	if tool != "hand" and owned > 0: final = maxi(power, 2 + owned * 2)
+	if buffs.has("gather"): final *= 2
+	return final
+
+func on_gatherable_broken(node: Node2D) -> void:
+	var spec: Dictionary = node.call("spec")
+	var bonus := 1 if buffs.has("gather") else 0
+	var gained: Array = []
+	for item in spec.drops.keys():
+		var r: Array = spec.drops[item]
+		var qty := randi_range(int(r[0]), int(r[1])) + (bonus if int(r[1]) > 0 else 0)
+		if qty > 0:
+			add_inventory(str(item), qty, false)
+			gained.append("+%d %s" % [qty, ItemDB.item_name(str(item))])
+	for item in spec.extra.keys():
+		if randf() < float(spec.extra[item]):
+			var qty := 1 + bonus
+			add_inventory(str(item), qty, false)
+			gained.append("+%d %s" % [qty, ItemDB.item_name(str(item))])
+	progression.call("add_stat", str(spec.stat))
+	toast("  ".join(gained) if not gained.is_empty() else "NOTHING USEFUL", 1.8)
+
+func _use_tool() -> void:
+	if tool_cooldown > 0.0 or in_home: return
+	var mouse := player.get_global_mouse_position()
+	var aim := (mouse - player.global_position)
+	if aim.length_squared() < 1.0: aim = player.facing
+	# 1. Crops / soil under the cursor.
+	var crop := _nearest_crop(mouse, 26.0)
+	if crop and crop.global_position.distance_to(player.global_position) < TOOL_REACH:
+		tool_cooldown = 0.25
+		_work_crop(crop)
+		return
+	# 2. A gatherable near the cursor.
+	var target: Node2D
+	var best := 62.0
+	for node in get_tree().get_nodes_in_group("gatherables"):
+		if node.get("broken"): continue
+		var d: float = node.global_position.distance_to(mouse)
+		if d < best and node.global_position.distance_to(player.global_position) < TOOL_REACH:
+			best = d
+			target = node
+	if target:
+		var tool: String = target.call("required_tool")
+		tool_cooldown = 0.3
+		player.show_tool_swing(aim, tool if int(tools.get(tool, 0)) > 0 else "hand")
+		target.call("hit", 2 + player.total_damage_bonus())
+		return
+	# 3. Water: cast a fishing line.
+	var water := _near_water(18.0, mouse)
+	if water and _near_water(140.0) and mouse.distance_to(player.global_position) < 190.0:
+		_start_fishing(mouse, water)
+		return
+	# 4. Bare ground: till with the hoe.
+	if int(tools.hoe) > 0 and mouse.distance_to(player.global_position) < TOOL_REACH:
+		var cell := BuildingScript.world_to_cell(mouse)
+		var problem: String = building.call("cell_free_for_plot", cell)
+		if not problem.is_empty():
+			toast(problem, 1.4)
+			return
+		if Biomes.biome_at(mouse) in ["caves", "mines"]:
+			toast("THE GROUND HERE IS TOO ROCKY TO TILL", 1.6)
+			return
+		tool_cooldown = 0.3
+		player.show_tool_swing(aim, "hoe")
+		_create_plot(BuildingScript.cell_center(cell))
+		spawn_burst(BuildingScript.cell_center(cell), Color("9b7043"), 6)
+		toast("TILLED SOIL - RIGHT CLICK OR E TO PLANT", 1.6)
+		_save_progress()
+		return
+	if int(tools.hoe) == 0: toast("RIGHT CLICK USES TOOLS - CRAFT A HOE TO TILL (C)", 1.8)
+
+func _work_crop(crop: Node2D) -> void:
+	if crop.call("is_ready_to_harvest") or crop.get("withered"):
+		var bonus := 0
+		for scarecrow in building.call("structures_of_kind", "scarecrow"):
+			if scarecrow.global_position.distance_to(crop.global_position) < 160.0:
+				bonus = 1
+				break
+		var result: Dictionary = crop.call("harvest_yield", bonus)
+		if str(result.get("item", "")).is_empty():
+			toast("CLEARED THE WITHERED CROP")
+		else:
+			add_inventory(str(result.item), int(result.qty), false)
+			progression.call("add_stat", "crops_harvested", int(result.qty))
+			spawn_burst(crop.global_position, ItemDB.item_color(str(result.item)), 10)
+			toast("HARVESTED %d %s" % [int(result.qty), ItemDB.item_name(str(result.item))])
+	elif not crop.get("planted"):
+		if count(selected_seed) <= 0 or ItemDB.seed_crop(selected_seed).is_empty(): _cycle_seed(true)
+		if count(selected_seed) <= 0:
+			toast("NO SEEDS - BUY THEM FROM BERTHA OR CRAFT THEM")
+			return
+		var crop_id := ItemDB.seed_crop(selected_seed)
+		if not (_season() in ItemDB.CROPS[crop_id].seasons):
+			toast("%s WON'T GROW IN %s - PRESS T FOR OTHER SEEDS" % [ItemDB.CROPS[crop_id].name, ItemDB.SEASONS[_season()]], 2.6)
+			return
+		crop.call("plant", self, crop_id)
+		remove_inventory(selected_seed, 1)
+		if weather == "rain": crop.call("water")
+		toast("PLANTED %s - WATER IT DAILY (%d DAYS)" % [ItemDB.CROPS[crop_id].name, int(ItemDB.CROPS[crop_id].days)])
+	elif not crop.get("watered"):
+		if int(tools.can) <= 0:
+			toast("CRAFT A WATERING CAN (C) TO WATER CROPS")
+			return
+		player.show_tool_swing(crop.global_position - player.global_position, "can")
+		var radius := 20.0 if int(tools.can) < 2 else 50.0
+		var watered := 0
+		for other in get_tree().get_nodes_in_group("crops"):
+			if other.global_position.distance_to(crop.global_position) <= radius and other.call("water"): watered += 1
+		spawn_burst(crop.global_position, Color("7fc8e8"), 8)
+		toast("WATERED %d PLOT%s" % [watered, "" if watered == 1 else "S"], 1.4)
+	else:
+		toast(crop.call("describe"), 1.6)
+	_save_progress()
+
+func _advance_crops() -> void:
+	var sprinkled: Array = []
+	for sprinkler in building.call("structures_of_kind", "sprinkler"):
+		sprinkled.append(sprinkler.global_position)
+	for crop in get_tree().get_nodes_in_group("crops"):
+		crop.call("advance_day", _season(), false)
+		if weather == "rain": crop.set("watered", true)
+		for at in sprinkled:
+			if at.distance_to(crop.global_position) < 80.0: crop.set("watered", true)
+		crop.queue_redraw()
+
+func _cycle_seed(silent: bool = false) -> void:
+	var seeds: Array = []
+	for id in ItemDB.sorted_ids(inventory):
+		if not ItemDB.seed_crop(id).is_empty(): seeds.append(id)
+	if seeds.is_empty():
+		if not silent: toast("NO SEEDS IN YOUR BACKPACK")
+		return
+	var index := seeds.find(selected_seed)
+	selected_seed = seeds[(index + 1) % seeds.size()]
+	if not silent:
+		var crop_id := ItemDB.seed_crop(selected_seed)
+		var ok: bool = _season() in ItemDB.CROPS[crop_id].seasons
+		toast("SEEDS: %s x%d%s" % [ItemDB.item_name(selected_seed), count(selected_seed), "" if ok else " (OUT OF SEASON)"], 1.6)
+
+func _start_fishing(spot: Vector2, water: Node) -> void:
+	if int(tools.rod) <= 0:
+		toast("CRAFT A BAMBOO ROD (C) OR BUY ONE FROM CAPTAIN REEL")
+		return
+	var used_bait := remove_inventory("bait", 1)
+	var wait := randf_range(2.0, 5.0) * (0.6 if used_bait else 1.0) * (0.8 if int(tools.rod) >= 2 else 1.0)
+	fishing = {"state": "wait", "timer": wait, "spot": spot, "origin": player.global_position, "river": water.get_script() == RiverScene.instantiate().get_script(), "needle": 0.0, "dir": 1.0, "fish": "", "zone": 0.5}
+	player.busy = true
+	toast("CAST! WAIT FOR A BITE%s" % (" (BAIT USED)" if used_bait else ""), 1.6)
+
+func _roll_fish() -> String:
+	var biome := Biomes.biome_at(fishing.spot)
+	var roll := randf()
+	var koi := 0.03 + (0.06 if is_night else 0.0) + (0.02 if int(tools.rod) >= 2 else 0.0)
+	if roll < koi: return "golden_koi"
+	if biome == "caves": return "cave_eel" if randf() < 0.75 else "fish"
+	if biome == "gloomfen": return "cave_eel" if randf() < 0.3 else "fish"
+	if biome == "ruins" and randf() < 0.2: return "relic_shard"
+	if bool(fishing.get("river", false)): return "trout" if randf() < 0.55 else "fish"
+	return "trout" if randf() < 0.15 else "fish"
+
+func _tick_fishing(delta: float) -> void:
+	if fishing.is_empty(): return
+	if player.global_position.distance_to(fishing.origin) > 28.0 or in_home:
+		_cancel_fishing("YOU REELED IN - MOVED TOO FAR")
+		return
+	match str(fishing.state):
+		"wait":
+			fishing.timer = float(fishing.timer) - delta
+			if fishing.timer <= 0.0:
+				fishing.state = "bite"
+				fishing.timer = 0.9
+				fishing.fish = _roll_fish()
+				toast("! BITE - CLICK NOW !", 0.9)
+		"bite":
+			fishing.timer = float(fishing.timer) - delta
+			if fishing.timer <= 0.0: _cancel_fishing("IT GOT AWAY...")
+		"reel":
+			var speed := 1.1 + (0.9 if fishing.fish == "golden_koi" else (0.4 if fishing.fish in ["cave_eel", "trout"] else 0.0))
+			fishing.needle = float(fishing.needle) + float(fishing.dir) * speed * delta
+			if fishing.needle >= 1.0 or fishing.needle <= 0.0:
+				fishing.dir = -float(fishing.dir)
+				fishing.needle = clampf(float(fishing.needle), 0.0, 1.0)
+
+func _fishing_click() -> void:
+	match str(fishing.state):
+		"wait": _cancel_fishing("TOO EARLY - THE FISH SWAM OFF")
+		"bite":
+			fishing.state = "reel"
+			fishing.needle = 0.0
+			fishing.dir = 1.0
+			fishing.zone = randf_range(0.3, 0.7)
+			toast("REEL IT IN - CLICK WHEN THE NEEDLE IS IN THE GREEN", 3.0)
+		"reel":
+			var width := 0.13 + (0.07 if int(tools.rod) >= 2 else 0.0) - (0.04 if fishing.fish == "golden_koi" else 0.0)
+			if absf(float(fishing.needle) - float(fishing.zone)) <= width:
+				var fish := str(fishing.fish)
+				add_inventory(fish, 1, false)
+				progression.call("add_stat", "fish_caught")
+				spawn_burst(fishing.spot, ItemDB.item_color(fish), 12)
+				var line := "CAUGHT A %s!" % ItemDB.item_name(fish)
+				_cancel_fishing(line)
+				if fish == "golden_koi": hud_view.call("show_banner", "GOLDEN KOI!", "A LEGENDARY CATCH")
+			else:
+				_cancel_fishing("THE LINE SNAPPED - SO CLOSE!")
+
+func _cancel_fishing(message: String = "") -> void:
+	if fishing.is_empty(): return
+	fishing.clear()
+	player.busy = building.get("build_mode") if is_instance_valid(building) else false
+	if not message.is_empty(): toast(message, 2.2)
+
+# ---------------------------------------------------------------------------
+# Building
+# ---------------------------------------------------------------------------
+func _set_build_mode(enabled: bool) -> void:
+	if not is_instance_valid(building): return
+	if enabled and in_home:
+		toast("BUILD OUTSIDE YOUR HOME")
+		return
+	building.call("set_build_mode", enabled)
+	player.busy = enabled or not fishing.is_empty()
+	if enabled:
+		if str(building.get("selected_kind")).is_empty():
+			toast("NOTHING TO BUILD - CRAFT WALLS OR FURNITURE FIRST", 3.0)
+		else:
+			toast("BUILD MODE ON - B TO EXIT", 3.5)
+
+func on_structure_placed(structure: Node2D) -> void:
+	progression.call("add_stat", "structures_placed")
+	spawn_burst(structure.global_position, Color("ffe6a1"), 8)
+	_save_progress()
+
+# ---------------------------------------------------------------------------
+# World: exploration, territories, lairs, treasures, wisps
+# ---------------------------------------------------------------------------
+func _track_exploration(delta: float) -> void:
+	if in_home: return
+	explore_timer -= delta
+	var moved := player.global_position.distance_to(last_walk_position)
+	if moved < 400.0: walk_accumulator += moved
+	last_walk_position = player.global_position
+	if walk_accumulator >= 32.0:
+		progression.call("add_stat", "distance_walked", int(walk_accumulator / 32.0))
+		walk_accumulator = fmod(walk_accumulator, 32.0)
+	if explore_timer > 0.0: return
+	explore_timer = 0.5
+	progression.call("explore", player.global_position, WORLD_SIZE)
+	var discovered: Dictionary = progression.get("discovered")
+	for entry in Biomes.POIS:
+		if discovered.has(entry.id): continue
+		if player.global_position.distance_to(Vector2(entry.at) * WORLD_SCALE) < float(entry.radius) * WORLD_SCALE.x:
+			discover(str(entry.id))
+	for i in treasure_nodes.size():
+		var def: Dictionary = TREASURE_DEFINITIONS[i]
+		if bool(def.get("hidden", false)) and not discovered.has("cache_%d" % i) and treasure_nodes[i].global_position.distance_to(player.global_position) < 170.0:
+			discovered["cache_%d" % i] = true
+			toast("HIDDEN TREASURE SPOTTED: " + str(def.name), 3.0)
+
+func discover(id: String) -> void:
+	var discovered: Dictionary = progression.get("discovered")
+	if discovered.has(id): return
+	discovered[id] = true
+	var entry := Biomes.poi(id)
+	if entry.is_empty(): return
+	progression.call("add_stat", "discoveries")
+	hud_view.call("show_banner", "DISCOVERED", str(entry.name))
+	_save_progress()
+
+func _update_territories(delta: float) -> void:
+	if in_home: return
+	lair_timer -= delta
+	if lair_timer <= 0.0:
+		lair_timer = 1.0
+		for entry in Biomes.POIS:
+			if entry.kind != "lair": continue
+			var boss_id := str(entry.boss)
+			if progression.call("is_defeated", boss_id): continue
+			var at := Vector2(entry.at) * WORLD_SCALE
+			var alive := _find_enemy_of_type(boss_id)
+			var distance := player.global_position.distance_to(at)
+			if alive == null and distance < 430.0:
+				var mini := spawn_enemy_type(boss_id, at, true)
+				if mini:
+					mini.set("territory", true)
+					hud_view.call("show_banner", NpcDB.enemy_name(boss_id), "A MINI-BOSS GUARDS " + str(entry.name))
+			elif alive and distance > 1200.0:
+				alive.queue_free()
+	if is_night: return
+	territory_timer -= delta
+	if territory_timer > 0.0: return
+	territory_timer = 2.5
+	var biome := Biomes.biome_at(player.global_position)
+	var danger := int(Biomes.DANGER.get(biome, 0))
+	var roaming: Array = []
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy.get("territory") and not enemy.call("is_miniboss"): roaming.append(enemy)
+	for enemy in roaming:
+		if enemy.global_position.distance_to(player.global_position) > 1100.0: enemy.queue_free()
+	if danger < 2 or roaming.size() >= 1 + danger: return
+	var pool: Array = BIOME_ENEMIES.get(biome, ["melee"])
+	var at := _pick_spawn_position()
+	if Biomes.biome_at(at) != biome: return
+	var enemy := spawn_enemy_type(str(pool[randi() % pool.size()]), at, true)
+	if enemy: enemy.set("territory", true)
+
+func _find_enemy_of_type(type_name: String) -> Node:
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(enemy) and enemy.get("enemy_type") == type_name and not enemy.get("death_started"): return enemy
+	return null
+
+func _random_open_point(center: Vector2, min_r: float, max_r: float) -> Vector2:
+	for _i in 20:
+		var p := center + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(min_r, max_r)
+		p = p.clamp(Vector2(120, 120), WORLD_SIZE - Vector2(120, 120))
+		if _near_water(40.0, p) == null: return p
+	return center + Vector2(min_r, 0)
+
+func _spawn_night_cache() -> void:
+	if is_instance_valid(night_cache): night_cache.queue_free()
+	night_cache = TreasureScene.instantiate() as Area2D
+	night_cache.call("configure", "night", "MOONLIT CACHE", &"", "EPIC", 1.6)
+	night_cache.position = _random_open_point(player.global_position, 650.0, 1100.0)
+	actors_root.add_child(night_cache)
+	night_cache.cache_opened.connect(_on_treasure_opened)
+
+func on_wisp_caught(wisp: Node2D) -> void:
+	var item := "moonstone" if randf() < 0.45 else "crystals"
+	add_inventory(item, 1, false)
+	spawn_burst(wisp.global_position, Color("c9d4ff"), 14)
+	toast("CAUGHT A WISP! +1 %s" % ItemDB.item_name(item))
+
+func summon_boss(boss_id: String, at: Vector2) -> Node:
+	var boss := CharacterBody2D.new()
+	boss.set_script(BossScript)
+	boss.call("configure", boss_id, day_count)
+	boss.global_position = at.clamp(Vector2(120, 120), WORLD_SIZE - Vector2(120, 120))
+	add_child(boss)
+	boss.died.connect(_on_boss_died.bind(boss_id))
+	hud_view.call("show_banner", boss.call("display_name"), "BOSS FIGHT!")
+	return boss
+
+func on_boss_phase(boss: Node, new_phase: int) -> void:
+	toast("%s ENTERS PHASE %d!" % [boss.call("display_name"), new_phase], 2.5)
+	var camera := player.get_node("Camera2D") as Camera2D
+	camera.offset = Vector2(randf_range(-10, 10), randf_range(-8, 8))
+	create_tween().tween_property(camera, "offset", Vector2.ZERO, 0.35)
+
+func _on_boss_died(reward: int, at: Vector2, boss_id: String) -> void:
+	kills += 1
+	var first_time: bool = not progression.call("is_defeated", boss_id)
+	progression.get("defeated")[boss_id] = day_count
+	if first_time: progression.call("add_stat", "bosses_killed")
+	var loot: Dictionary = BOSS_LOOT.get(boss_id, {})
+	for item in loot.keys(): add_inventory(str(item), int(loot[item]) if first_time else maxi(1, int(loot[item]) / 2), false)
+	_on_xp_collected(reward)
+	spawn_burst(at, Color("ffe27a"), 40)
+	hud_view.call("show_banner", "%s DEFEATED!" % BossScript.NAMES.get(boss_id, "BOSS"), "NEW RECIPES UNLOCKED AT THE ANVIL" if first_time else "THE TREASURE IS YOURS")
+	services.call("on_progress_event")
+	_save_progress()
+
 func _regenerate_world() -> void:
 	for resource in get_tree().get_nodes_in_group("gatherables"):
 		if resource.get("broken") and resource.global_position.distance_to(player.global_position) > 64.0:
-			resource.call("regrow")
+			if day_count - int(resource.get("broken_day")) >= int(resource.call("regrow_days")):
+				resource.call("regrow")
 	dawns_since_chest_restock += 1
 	if dawns_since_chest_restock < CHEST_RESTOCK_DAWNS: return
 	dawns_since_chest_restock = 0
 	for chest in treasure_nodes:
 		if chest.opened and chest.global_position.distance_to(player.global_position) > 56.0:
 			chest.call("regenerate")
-
-func _show_craft_panel() -> void:
-	if craft_panel_open: return
-	var choices: Array[Dictionary] = player.weapons.call("craft_options", int(inventory.scrap), int(inventory.crystals))
-	var sword_index: int = player.weapons.get("weapons").find_custom(func(data: WeaponData) -> bool: return data.id == &"sword")
-	var is_sword_owned: bool = sword_index >= 0 and bool(player.weapons.get("unlocked")[sword_index])
-	if not is_sword_owned: choices.append({"id": &"craft_sword", "name": "ROUGH SWORD", "rarity": "HANDMADE", "recipe": "3 WOOD + 2 STONE", "ready": int(inventory.wood) >= 3 and int(inventory.stone) >= 2})
-	if not cooker_built: choices.append({"id": &"craft_cooker", "name": "STONE COOKER", "rarity": "HOME", "recipe": "8 WOOD + 10 STONE", "ready": int(inventory.wood) >= 8 and int(inventory.stone) >= 10})
-	choices.append({"id": &"craft_seeds", "name": "SEED PACK x3", "rarity": "FARMING", "recipe": "2 PRODUCE", "ready": int(inventory.produce) >= 2})
-	craft_panel_open = true
-	get_tree().paused = true
-	hud_view.call("show_craft_choices", choices, int(inventory.scrap), int(inventory.crystals))
 
 func _on_weapon_unlocked(name: String, _number: int) -> void:
 	spawn_burst(player.global_position, Color("ffe47d"), 14)
@@ -444,35 +1338,71 @@ func _spawn_treasures() -> void:
 		treasure.cache_opened.connect(_on_treasure_opened)
 
 func _update_treasure_prompt() -> void:
+	var prompt := ""
+	if not fishing.is_empty():
+		hud_view.call("set_nearby_treasure", "")
+		return
+	if building.get("build_mode"):
+		var reason := str(building.get("preview_reason"))
+		var kind := str(building.get("selected_kind"))
+		prompt = ("LMB PLACE %s (%d)" % [ItemDB.item_name(kind), count(kind)]) if reason.is_empty() and not kind.is_empty() else reason
+		hud_view.call("set_nearby_treasure", prompt)
+		return
 	var nearest: Node2D
 	var best_distance := 100.0
 	for treasure in get_tree().get_nodes_in_group("treasures"):
-		if treasure.opened: continue
+		if treasure.opened or not treasure.is_visible_in_tree(): continue
 		var distance: float = player.global_position.distance_to(treasure.global_position)
 		if distance < best_distance:
 			best_distance = distance
 			nearest = treasure
-	var prompt := ""
 	var station := _nearest_station()
-	if station and station.global_position.distance_to(player.global_position) < 82.0:
+	var villager := _nearest_villager()
+	if villager:
+		var role := str(NpcDB.npc(villager.npc_id).role)
+		prompt = "E - TALK TO %s (%s)" % [villager.call("display_name"), role]
+	elif not in_home and player.global_position.distance_to(Biomes.poi_world("ruins_altar")) < 130.0:
+		prompt = "E - HOLLOW ALTAR: OFFER 5 RELIC SHARDS (%d)" % count("relic_shard")
+	elif station and station.global_position.distance_to(player.global_position) < 82.0:
 		var kind := StringName(station.get_meta("kind", &""))
 		if kind == &"cooker" and not cooker_built:
 			prompt = "COOKER NEEDS BUILDING - CLICK OR E AT WORKBENCH"
 		elif kind == &"bed":
-			prompt = "CLICK OR E - REST UNTIL %s" % ("MORNING" if is_night else "NIGHT")
+			prompt = "CLICK OR E - REST UNTIL %s" % ("MORNING" if is_night else "DUSK")
 		elif kind == &"bench":
 			prompt = "CLICK OR E - WORKBENCH (CRAFT/BUILD)"
 		elif kind == &"door":
 			prompt = "CLICK OR E - %s" % ("LEAVE HOME" if in_home else "ENTER HOME")
 		else:
-			prompt = "CLICK OR E - %s" % str(station.get_meta("title", "INTERACT"))
+			prompt = "E - %s" % str(station.get_meta("title", "INTERACT"))
 	elif nearest:
 		var progress_percent := int(roundf(float(nearest.open_progress) / float(nearest.hold_duration) * 100.0))
 		prompt = "HOLD E - %s - %d%%" % [str(nearest.display_name), progress_percent]
+	elif not in_home:
+		prompt = _tool_prompt()
 	hud_view.call("set_nearby_treasure", prompt)
 
+func _tool_prompt() -> String:
+	var mouse := player.get_global_mouse_position()
+	var crop := _nearest_crop(mouse, 26.0)
+	if crop == null: crop = _nearest_crop(player.global_position, 50.0)
+	if crop and crop.global_position.distance_to(player.global_position) < TOOL_REACH:
+		return "RMB/E - " + str(crop.call("describe"))
+	for node in get_tree().get_nodes_in_group("gatherables"):
+		if node.get("broken"): continue
+		if node.global_position.distance_to(mouse) < 62.0 and node.global_position.distance_to(player.global_position) < TOOL_REACH:
+			var tool: String = node.call("required_tool")
+			var tier: int = node.call("required_tier")
+			var name := str(node.get("resource_kind")).replace("_", " ").to_upper()
+			if tool != "hand" and int(tools.get(tool, 0)) < tier: return "%s - NEEDS %s" % [name, ItemDB.tool_name(tool, tier)]
+			if tool == "hand": return "RMB - PICK %s" % name
+			return "RMB - %s (%s)" % [name, ItemDB.tool_name(tool, int(tools.get(tool, 0))) if int(tools.get(tool, 0)) > 0 else "BARE HANDS"]
+	if _near_water(18.0, mouse) and _near_water(140.0):
+		return "RMB - CAST LINE" if int(tools.rod) > 0 else "WATER - CRAFT A FISHING ROD TO FISH"
+	return ""
+
 func _on_treasure_opened(nearest: Area2D) -> void:
-	var cache_name: String = nearest.get("display_name")
+	progression.call("add_stat", "chests_opened")
 	match nearest.get("kind"):
 		"weapon":
 			var weapon_id: StringName = nearest.get("weapon_id")
@@ -491,57 +1421,102 @@ func _on_treasure_opened(nearest: Area2D) -> void:
 			add_inventory("seeds", 4)
 			add_inventory("wood", 3)
 			_update_hud("SUPPLIES FOUND - FOUR SEEDS, THREE WOOD, HEAL")
+		"hoard":
+			var index := treasure_nodes.find(nearest)
+			var loot: Dictionary = TREASURE_DEFINITIONS[index].get("loot", {}) if index >= 0 else {}
+			for item in loot.keys(): add_inventory(str(item), int(loot[item]), false)
+			_update_hud("HIDDEN HOARD! " + nearest.get("display_name"))
+		"night":
+			var night_loot := {"coins": randi_range(25, 45) + day_count * 3, "moonstone": 1 if randf() < 0.4 else 0, "crystals": randi_range(1, 2), "scrap": randi_range(2, 4)}
+			for item in night_loot.keys(): add_inventory(str(item), int(night_loot[item]), false)
+			_update_hud("MOONLIT CACHE - GLITTERING NIGHT LOOT!")
 	spawn_burst(nearest.global_position, Color("ffd46f"), 18)
 	message_timer = 2.5
 	_save_progress()
 
+# ---------------------------------------------------------------------------
+# Enemies
+# ---------------------------------------------------------------------------
 func _pick_enemy_type() -> String:
 	var roll := randi_range(0, 99)
-	if wave == 1: return "fast" if roll < 20 else "melee"
-	if wave == 2:
+	if day_count == 1 and night_wave <= 1: return "fast" if roll < 20 else "melee"
+	if day_count <= 2 and night_wave <= 1:
 		if roll < 18: return "fast"
 		if roll < 36: return "ranged"
 		return "melee"
-	if wave >= 5 and roll < 12: return "summoner"
-	if wave >= 4 and roll < 24: return "flying"
-	if roll < 36: return "heavy"
-	if roll < 51: return "explosive"
-	if roll < 68: return "ranged"
-	if roll < 83: return "fast"
+	# Biome-flavoured enemies where the player stands, plus night-only horrors over time.
+	var biome := Biomes.biome_at(player.global_position)
+	if roll < 30:
+		var pool: Array = BIOME_ENEMIES.get(biome, ["melee"])
+		return str(pool[randi() % pool.size()])
+	if roll < 42 and day_count >= 2: return "wraith"
+	if roll < 52 and day_count >= 3: return "hound"
+	if wave >= 5 and roll < 58: return "summoner"
+	if wave >= 4 and roll < 66: return "flying"
+	if roll < 72: return "heavy"
+	if roll < 80: return "explosive"
+	if roll < 88: return "ranged"
+	if roll < 94: return "fast"
 	return "melee"
 
 func _pick_spawn_position() -> Vector2:
-	for _i in 12:
+	var lights: Array = building.call("light_sources") if is_instance_valid(building) else []
+	for _i in 16:
 		var angle := randf_range(0.0, TAU)
 		var radius := randf_range(360.0, 520.0)
 		var point: Vector2 = player.global_position + Vector2.RIGHT.rotated(angle) * radius
 		point = point.clamp(Vector2(96, 96), WORLD_SIZE - Vector2(96, 96))
-		# Avoid spawning inside home/shelter footprint and keep some distance from player.
-		if point.distance_to(home.global_position) < 180.0:
-			continue
-		if point.distance_to(player.global_position) < 260.0:
-			continue
+		# Avoid spawning inside home/shelter footprint, the village and torch-lit ground.
+		if point.distance_to(home.global_position) < 180.0: continue
+		if point.distance_to(village.global_position) < 320.0: continue
+		if point.distance_to(player.global_position) < 260.0: continue
+		var lit := false
+		for light in lights:
+			if light.global_position.distance_to(point) < float(light.call("light_radius")) + 60.0:
+				lit = true
+				break
+		if lit: continue
 		return point
 	return (player.global_position + Vector2(420, 0)).clamp(Vector2(96, 96), WORLD_SIZE - Vector2(96, 96))
 
-func spawn_enemy_type(type_name: String, world_position: Vector2) -> void:
-	if not is_night or in_home: return
-	if get_tree().get_nodes_in_group("enemies").size() >= 15: return
+func spawn_enemy_type(type_name: String, world_position: Vector2, force: bool = false) -> Node:
+	if (not is_night and not force) or in_home: return null
+	if get_tree().get_nodes_in_group("enemies").size() >= (24 if force else 18): return null
 	var enemy := EnemyScene.instantiate()
 	enemy.call("configure", type_name, wave)
 	enemy.global_position = world_position.clamp(Vector2(58, 58), WORLD_SIZE - Vector2(58, 58))
 	add_child(enemy)
-	enemy.died.connect(_on_enemy_died)
+	enemy.died.connect(_on_enemy_died.bind(enemy))
+	return enemy
 
-func _on_enemy_died(reward: int, world_position: Vector2) -> void:
+func _on_enemy_died(reward: int, world_position: Vector2, enemy: Node = null) -> void:
 	kills += 1
+	var type_name := str(enemy.get("enemy_type")) if is_instance_valid(enemy) else "melee"
+	var elite := bool(enemy.get("elite")) if is_instance_valid(enemy) else false
+	var blood := night_kind == "blood" and is_night
+	progression.call("record_kill", type_name, elite)
 	spawn_burst(world_position, Color("e897ff"), 6)
 	var orb := Area2D.new()
 	orb.set_script(OrbScript)
 	orb.global_position = world_position
-	orb.call("setup", reward)
+	orb.call("setup", reward * (2 if blood else 1))
 	add_child(orb)
 	orb.collected.connect(_on_xp_collected)
+	if randf() < 0.3: add_inventory("coins", randi_range(1, 3) * (2 if blood else 1), false)
+	if elite:
+		add_inventory("scrap", randi_range(2, 4), false)
+		add_inventory("coins", randi_range(5, 10) * (2 if blood else 1), false)
+		if randf() < 0.25: add_inventory("crystals", 1, false)
+	if player.lifesteal > 0.0 and randf() < player.lifesteal: player.heal(1)
+	if is_instance_valid(enemy) and enemy.call("is_miniboss"):
+		var first_time: bool = not progression.call("is_defeated", type_name)
+		progression.get("defeated")[type_name] = day_count
+		if first_time: progression.call("add_stat", "minibosses_killed")
+		var loot: Dictionary = MINI_LOOT.get(type_name, {})
+		for item in loot.keys(): add_inventory(str(item), int(loot[item]), false)
+		hud_view.call("show_banner", "%s DEFEATED" % NpcDB.enemy_name(type_name), "RARE LOOT AND NEW RECIPES!")
+		services.call("on_progress_event")
+		_save_progress()
 	_update_hud()
 
 func _on_xp_collected(amount: int) -> void:
@@ -553,13 +1528,24 @@ func _on_xp_collected(amount: int) -> void:
 		_open_level_choice()
 	_save_progress()
 
+func _upgrade_available(upgrade: UpgradeData) -> bool:
+	match upgrade.stat:
+		&"chain": return not player.chain_lightning
+		&"explosive": return not player.explosive_bullets
+		&"dash_blast": return not player.dash_blast
+		&"frost": return not player.frost_shots
+		&"orbit": return player.orbit_blades < 4
+	return true
+
 func _open_level_choice() -> void:
 	level_choice_open = true
 	level_xp -= next_level_xp
 	level += 1
 	next_level_xp = 5 + level * 3
 	var choices: Array[UpgradeData] = []
-	var pool := upgrades.duplicate()
+	var pool: Array[UpgradeData] = []
+	for upgrade in upgrades:
+		if _upgrade_available(upgrade): pool.append(upgrade)
 	pool.shuffle()
 	for i in mini(3, pool.size()): choices.append(pool[i])
 	_update_hud("LEVEL UP!")
@@ -573,9 +1559,23 @@ func _on_upgrade_selected(upgrade: UpgradeData) -> void:
 	spawn_burst(player.global_position, upgrade.icon_color, 16)
 	_update_hud("TAKEN: " + upgrade.display_name)
 	message_timer = 2.0
+	_check_combos()
 	if level_xp >= next_level_xp:
 		_open_level_choice()
 	_save_progress()
+
+func _check_combos() -> void:
+	var combos: Dictionary = progression.get("combos")
+	var found := {
+		"STORM BOMB": player.chain_lightning and player.explosive_bullets,
+		"BLIZZARD BLADES": player.orbit_blades > 0 and player.frost_shots,
+		"BLOOD DASH": player.dash_blast and player.lifesteal > 0.0,
+	}
+	for name in found.keys():
+		if found[name] and not combos.has(name):
+			combos[name] = true
+			progression.call("add_stat", "combos_unlocked")
+			hud_view.call("show_banner", "COMBO: " + str(name), {"STORM BOMB": "EXPLOSIONS ARC LIGHTNING", "BLIZZARD BLADES": "SAWS FREEZE AND HIT HARDER", "BLOOD DASH": "DASH BLASTS HEAL ON BIG HITS"}[name])
 
 func _on_player_damaged(_amount: int) -> void:
 	var camera := player.get_node("Camera2D") as Camera2D
@@ -588,42 +1588,132 @@ func _on_player_damaged(_amount: int) -> void:
 
 func _on_player_died() -> void:
 	game_over = true
+	progression.call("add_stat", "deaths")
+	_cancel_fishing()
 	_save_progress(true)
 	get_tree().paused = true
 	hud_view.call("show_game_over", kills, xp_total)
 
+func _on_achievement(title: String, description: String) -> void:
+	if is_instance_valid(hud_view): hud_view.call("show_banner", "ACHIEVEMENT: " + title, description.to_upper())
+
 func _update_hud(status: String = "") -> void:
 	if is_instance_valid(hud_view):
-		var phase_label := ("NIGHT %d" % wave) if is_night else ("DAY %d" % wave)
 		if status.is_empty() and is_night and not in_intermission and not level_choice_open:
-			status = phase_label
-		hud_view.call("set_run_stats", kills, xp_total, level, level_xp, next_level_xp, wave, status)
+			status = _wave_name() if night_wave <= night_waves_total else "NIGHT %d - QUIET" % day_count
+		hud_view.call("set_run_stats", kills, xp_total, level, level_xp, next_level_xp, day_count, status)
 		hud_view.call("set_inventory", inventory)
+
+func _push_hud_info() -> void:
+	if not is_instance_valid(hud_view): return
+	var boss_info: Dictionary = {}
+	for boss in get_tree().get_nodes_in_group("bosses"):
+		if is_instance_valid(boss) and not boss.get("death_started"):
+			boss_info = {"name": boss.call("display_name"), "hp": int(boss.get("health")), "max": int(boss.get("max_health")), "phase": int(boss.get("phase"))}
+	if boss_info.is_empty():
+		for enemy in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(enemy) and enemy.has_method("is_miniboss") and enemy.call("is_miniboss") and enemy.global_position.distance_to(player.global_position) < 700.0:
+				boss_info = {"name": NpcDB.enemy_name(str(enemy.get("enemy_type"))), "hp": int(enemy.get("health")), "max": int(enemy.get("max_health")), "phase": 0}
+	var countdown := -1
+	if not is_night and day_clock >= DAY_SECONDS * DUSK_WARNING: countdown = int(ceil(DAY_SECONDS - day_clock))
+	var biome := "HOME" if in_home else Biomes.biome_name(Biomes.biome_at(player.global_position))
+	var danger := 0 if in_home else int(Biomes.DANGER.get(Biomes.biome_at(player.global_position), 0))
+	var seed_label := ""
+	if count(selected_seed) > 0: seed_label = "%s x%d" % [ItemDB.item_name(selected_seed), count(selected_seed)]
+	hud_view.call("set_world_info", {
+		"day": day_count, "season": ItemDB.SEASONS[_season()], "clock": _clock_text(), "night": is_night,
+		"weather": weather, "biome": biome, "danger": danger, "countdown": countdown, "night_kind": night_kind,
+		"buffs": buffs, "boss": boss_info, "seed": seed_label, "coins": count("coins"),
+		"build": building.get("build_mode"), "build_kind": str(building.get("selected_kind")), "build_rot": int(building.get("rotation_index")),
+		"build_list": building.call("placeable_kinds") if building.get("build_mode") else [],
+		"fishing": fishing.duplicate(), "in_home": in_home,
+		"tools": tools, "armor": player.armor_tier, "home_level": home_level,
+	})
 
 func spawn_damage_number(at: Vector2, amount: int, critical: bool = false) -> void:
 	effects.call("spawn_damage_number", at, amount, critical)
 
-func spawn_burst(at: Vector2, color: Color, count: int = 8) -> void:
-	if is_instance_valid(effects): effects.call("spawn_burst", at, color, count)
+func spawn_burst(at: Vector2, color: Color, count_value: int = 8) -> void:
+	if is_instance_valid(effects): effects.call("spawn_burst", at, color, count_value)
+
+# ---------------------------------------------------------------------------
+# Menus, journal and input
+# ---------------------------------------------------------------------------
+func _open_menu(menu_id: String, title: String, body: String, rows: Array, hint: String) -> void:
+	menu_open = menu_id
+	craft_panel_open = true
+	get_tree().paused = true
+	_push_hud_info()
+	hud_view.call("show_menu", menu_id, title, body, rows, hint)
+
+func open_menu(menu_id: String, title: String, body: String, rows: Array, hint: String) -> void:
+	_open_menu(menu_id, title, body, rows, hint)
+
+func close_menu() -> void:
+	menu_open = ""
+	craft_panel_open = false
+	hud_view.call("close_menu")
+	get_tree().paused = false
+
+func _on_menu_closed() -> void:
+	menu_open = ""
+	craft_panel_open = false
+	get_tree().paused = false
+
+func _on_menu_selected(menu_id: String, row_id: String) -> void:
+	if row_id == "close" or row_id == "locked":
+		if row_id == "close": close_menu()
+		return
+	if menu_id.begins_with("craft:"):
+		var station := menu_id.substr(6)
+		if row_id.begins_with("bp:"):
+			_on_craft_selected(StringName(row_id.substr(3)))
+		else:
+			craft_recipe(row_id)
+		open_crafting(station)
+	elif menu_id == "eat":
+		eat(row_id)
+		if ItemDB.sorted_ids(inventory).any(func(id: String) -> bool: return ItemDB.is_food(id)): open_food_menu()
+		else: close_menu()
+	else:
+		services.call("handle_menu", menu_id, row_id)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if craft_panel_open and event.is_action_pressed("ui_cancel"):
-		craft_panel_open = false
-		hud_view.call("close_craft_choices")
-		get_tree().paused = false
+	if not menu_open.is_empty() and event.is_action_pressed("ui_cancel"):
+		close_menu()
+		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not get_tree().paused and in_home:
-		var mouse_world := player.get_global_mouse_position()
-		for station in get_tree().get_nodes_in_group("stations"):
-			if not is_instance_valid(station): continue
-			var station_radius := 112.0 if station.get_meta("kind") == &"cooker" else 92.0
-			if station.global_position.distance_to(mouse_world) <= station_radius and station.global_position.distance_to(player.global_position) <= 130.0:
-				_use_station(station)
-				get_viewport().set_input_as_handled()
-				return
-	if event.is_action_pressed("interact") and not event.is_echo() and not get_tree().paused:
+	if get_tree().paused: return
+	if event is InputEventMouseButton and event.pressed:
+		var mb := event as InputEventMouseButton
+		if not fishing.is_empty() and mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			_fishing_click()
+			get_viewport().set_input_as_handled()
+			return
+		if building.get("build_mode"):
+			if mb.button_index == MOUSE_BUTTON_LEFT: building.call("try_place")
+			elif mb.button_index == MOUSE_BUTTON_RIGHT: building.call("try_remove_at", player.get_global_mouse_position())
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP: building.call("cycle", -1)
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN: building.call("cycle", 1)
+			get_viewport().set_input_as_handled()
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT and in_home:
+			var mouse_world := player.get_global_mouse_position()
+			for station in get_tree().get_nodes_in_group("stations"):
+				if not is_instance_valid(station) or not station.is_visible_in_tree(): continue
+				var station_radius := 112.0 if station.get_meta("kind") == &"cooker" else 92.0
+				if station.global_position.distance_to(mouse_world) <= station_radius and station.global_position.distance_to(player.global_position) <= 130.0:
+					_use_station(station)
+					get_viewport().set_input_as_handled()
+					return
+	if event.is_action_pressed("use_tool") and not event.is_echo() and not building.get("build_mode"):
+		_use_tool()
+	if event.is_action_pressed("interact") and not event.is_echo():
 		_interact()
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		if building.get("build_mode"):
+			_set_build_mode(false)
+			return
 		if inventory_open:
 			inventory_open = false
 			hud_view.call("set_inventory_open", inventory_open, inventory)
@@ -632,59 +1722,53 @@ func _unhandled_input(event: InputEvent) -> void:
 			map_open = false
 			hud_view.call("set_map_open", map_open)
 			return
+		if journal_page > 0:
+			journal_page = 0
+			hud_view.call("set_journal", 0, {})
+			return
+	if building.get("build_mode"):
+		if event.is_action_pressed("switch_weapon"): building.call("cycle", 1)
+		if event.is_action_pressed("reload"): building.call("rotate_selection")
+	if event.is_action_pressed("build_mode") and not event.is_echo():
+		_cancel_fishing()
+		_set_build_mode(not building.get("build_mode"))
+	if event.is_action_pressed("craft_menu") and not event.is_echo():
+		open_crafting("hand")
+	if event.is_action_pressed("cycle_seed") and not event.is_echo():
+		_cycle_seed()
+	if event.is_action_pressed("journal") and not event.is_echo():
+		journal_page = (journal_page + 1) % 4
+		hud_view.call("set_journal", journal_page, services.call("journal_data"))
 	if event.is_action_pressed("inventory") and not event.is_echo():
 		inventory_open = not inventory_open
 		hud_view.call("set_inventory_open", inventory_open, inventory)
 	if event.is_action_pressed("map") and not event.is_echo():
 		map_open = not map_open
+		hud_view.call("set_map_data", _map_data())
 		hud_view.call("set_map_open", map_open)
 	if event.is_action_pressed("eat") and not event.is_echo():
-		if int(inventory.cooked_meat) > 0:
-			inventory.cooked_meat = int(inventory.cooked_meat) - 1
-			player.heal(1)
-			hud_view.call("set_inventory", inventory)
-			_update_hud("THAT HIT THE SPOT")
-			_save_progress()
-		elif int(inventory.raw_meat) > 0:
-			_update_hud("RAW MEAT ISN'T SAFE TO EAT - COOK IT AT HOME")
-		elif int(inventory.produce) > 0:
-			_update_hud("COOK THE PRODUCE AT HOME BEFORE EATING")
-		else:
-			_update_hud("NO FOOD YET - HUNT ANIMALS OR GROW CROPS")
-		message_timer = 2.5
+		open_food_menu()
 	if game_over and event.is_action_pressed("dash"):
 		get_tree().paused = false
 		_save_progress(true)
 		get_tree().reload_current_scene()
 
-func _on_craft_selected(weapon_id: StringName) -> void:
-	if weapon_id == &"craft_sword":
-		if int(inventory.wood) >= 3 and int(inventory.stone) >= 2:
-			inventory.wood = int(inventory.wood) - 3
-			inventory.stone = int(inventory.stone) - 2
-			player.weapons.call("unlock_id", &"sword")
-			_update_hud("CRAFTED A ROUGH SWORD")
-	elif weapon_id == &"craft_cooker":
-		if int(inventory.wood) >= 8 and int(inventory.stone) >= 10:
-			inventory.wood = int(inventory.wood) - 8
-			inventory.stone = int(inventory.stone) - 10
-			cooker_built = true
-			_update_hud("COOKER BUILT - USE THE HEARTH TO COOK")
-	elif weapon_id == &"craft_seeds":
-		if int(inventory.produce) >= 2:
-			inventory.produce = int(inventory.produce) - 2
-			inventory.seeds = int(inventory.seeds) + 3
-			_update_hud("CRAFTED THREE SEEDS")
-	else:
-		var result: Dictionary = player.weapons.call("craft_weapon", weapon_id, int(inventory.scrap), int(inventory.crystals))
-		if not result.is_empty():
-			inventory.scrap = int(inventory.scrap) - int(result.scrap)
-			inventory.crystals = int(inventory.crystals) - int(result.crystals)
-			_update_hud("CRAFTED %s" % player.weapons.get("weapons")[player.weapons.get("weapon_index")].display_name)
-	hud_view.call("set_inventory", inventory)
-	craft_panel_open = false
-	get_tree().paused = false
-	_save_progress()
+func _map_data() -> Dictionary:
+	var discovered: Dictionary = progression.get("discovered")
+	var pois: Array = []
+	for entry in Biomes.POIS:
+		if discovered.has(entry.id): pois.append({"at": Vector2(entry.at) * WORLD_SCALE, "name": entry.name, "kind": entry.kind, "done": entry.kind == "lair" and progression.call("is_defeated", str(entry.boss))})
+	var caches: Array = []
+	for i in treasure_nodes.size():
+		var hidden := bool(TREASURE_DEFINITIONS[i].get("hidden", false))
+		if hidden and not discovered.has("cache_%d" % i) and not treasure_nodes[i].opened: continue
+		caches.append({"at": treasure_nodes[i].global_position, "opened": treasure_nodes[i].opened})
+	var built: Array = []
+	for node in get_tree().get_nodes_in_group("structures"): built.append(node.global_position)
+	return {"pois": pois, "caches": caches, "explored": progression.get("explored"), "structures": built, "night_cache": night_cache.global_position if is_instance_valid(night_cache) else Vector2.INF}
+
+func _on_game_over_input() -> void:
+	pass
 
 func _on_tutorial_closed() -> void:
 	tutorial_open = false
@@ -696,25 +1780,28 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(player):
 		_save_progress()
 
-func _save_progress(after_death: bool = false) -> void:
-	if not is_instance_valid(player) or not is_instance_valid(player.weapons): return
+# ---------------------------------------------------------------------------
+# Persistence
+# ---------------------------------------------------------------------------
+func build_save_state(after_death: bool = false) -> Dictionary:
 	var broken_nodes: Array = []
 	for node in get_tree().get_nodes_in_group("gatherables"):
 		if node.get("broken"):
-			broken_nodes.append([roundi(node.position.x), roundi(node.position.y)])
+			broken_nodes.append([roundi(node.position.x), roundi(node.position.y), int(node.get("broken_day"))])
 	var crop_data: Array = []
 	for crop in get_tree().get_nodes_in_group("crops"):
-		crop_data.append({"x": crop.position.x, "y": crop.position.y, "planted": crop.get("planted"), "growth": crop.get("growth")})
+		if not crop.is_queued_for_deletion(): crop_data.append(crop.call("to_dict"))
 	var chest_data: Array = []
 	for treasure in treasure_nodes: chest_data.append(treasure.opened)
 	var saved_position: Vector2 = _world_point(Vector2(1440,1010)) if after_death else (outside_position if in_home else player.global_position)
 	var weapons: Node = player.weapons
-	var state := {
-		"version": 1,
+	return {
+		"version": SAVE_VERSION,
 		"inventory": inventory,
 		"cooker_built": cooker_built,
 		"cooking_timer": cooking_timer,
 		"pending_meals": pending_meals,
+		"cooking_queue": cooking_queue,
 		"dawns_since_chest_restock": dawns_since_chest_restock,
 		"tutorial_seen": tutorial_seen,
 		"position": [saved_position.x, saved_position.y],
@@ -731,17 +1818,31 @@ func _save_progress(after_death: bool = false) -> void:
 		"chain_lightning": player.chain_lightning,
 		"explosive_bullets": player.explosive_bullets,
 		"dash_blast": player.dash_blast,
+		"frost_shots": player.frost_shots,
+		"orbit_blades": player.orbit_blades,
+		"lifesteal": player.lifesteal,
+		"armor_tier": player.armor_tier,
 		"wave": wave,
 		"kills": kills,
 		"xp_total": xp_total,
 		"level": level,
 		"level_xp": level_xp,
 		"next_level_xp": next_level_xp,
+		"day_count": day_count,
 		"is_night": false if after_death else is_night,
 		"day_clock": 0.0 if after_death else day_clock,
+		"night_wave": 0 if after_death else night_wave,
+		"night_waves_total": night_waves_total,
+		"night_kind": night_kind,
+		"dusk_warned": dusk_warned,
+		"weather": weather,
 		"remaining_to_spawn": 0 if after_death else remaining_to_spawn,
 		"in_intermission": false if after_death else in_intermission,
 		"intermission_timer": 0.0 if after_death else intermission_timer,
+		"buffs": {} if after_death else buffs,
+		"tools": tools,
+		"home_level": home_level,
+		"selected_seed": selected_seed,
 		"unlocked": weapons.get("unlocked"),
 		"blueprints": weapons.get("blueprints"),
 		"loaded": weapons.get("loaded"),
@@ -750,31 +1851,76 @@ func _save_progress(after_death: bool = false) -> void:
 		"fire_rate_factor": weapons.get("fire_rate_factor"),
 		"broken_nodes": broken_nodes,
 		"crops": crop_data,
-		"chests": chest_data
+		"chests": chest_data,
+		"structures": building.call("serialize"),
+		"progression": progression.call("to_dict"),
+		"services": services.call("to_dict"),
 	}
-	var json := JSON.stringify(state)
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+
+func _save_progress(after_death: bool = false) -> void:
+	if loading or not is_instance_valid(player) or not is_instance_valid(player.weapons): return
+	var json := JSON.stringify(build_save_state(after_death))
+	# Write to a temporary file first, keep the previous save as a backup, then swap in.
+	var temp_path := SAVE_PATH + ".tmp"
+	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
 		file = FileAccess.open(ProjectSettings.globalize_path("res://unhinged_progress.json"), FileAccess.WRITE)
-	if file:
-		file.store_string(json)
-		file.close()
+		if file:
+			file.store_string(json)
+			file.close()
+		return
+	file.store_string(json)
+	file.close()
+	var dir := DirAccess.open("user://")
+	if dir == null: return
+	if dir.file_exists("unhinged_progress.json"):
+		dir.remove("unhinged_progress.json.bak")
+		dir.rename("unhinged_progress.json", "unhinged_progress.json.bak")
+	dir.rename("unhinged_progress.json.tmp", "unhinged_progress.json")
+
+func _read_save(path: String) -> Variant:
+	if not FileAccess.file_exists(path): return null
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null: return null
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if parsed is Dictionary and int(parsed.get("version", 0)) in [1, SAVE_VERSION]: return parsed
+	return null
 
 func _load_progress() -> void:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null and FileAccess.file_exists("res://unhinged_progress.json"):
-		file = FileAccess.open("res://unhinged_progress.json", FileAccess.READ)
-	if file == null: return
-	var loaded_state: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if not loaded_state is Dictionary or int(loaded_state.get("version", 0)) != 1: return
-	var state: Dictionary = loaded_state
+	var loaded_state: Variant = _read_save(SAVE_PATH)
+	if loaded_state == null: loaded_state = _read_save(SAVE_PATH + ".bak")
+	if loaded_state == null: loaded_state = _read_save("res://unhinged_progress.json")
+	if loaded_state == null:
+		_plan_night()
+		_roll_weather()
+		services.call("on_new_day", day_count)
+		return
+	loading = true
+	apply_save_state(loaded_state)
+	loading = false
+
+func apply_save_state(state: Dictionary) -> void:
+	var version := int(state.get("version", 1))
 	var saved_inventory: Variant = state.get("inventory", {})
 	if saved_inventory is Dictionary:
-		for item in inventory: inventory[item] = int(saved_inventory.get(item, inventory[item]))
+		inventory.clear()
+		for item in saved_inventory.keys(): inventory[str(item)] = int(saved_inventory[item])
+		for item in ["wood", "stone", "seeds", "raw_meat", "cooked_meat", "scrap", "crystals", "coins"]:
+			if not inventory.has(item): inventory[item] = 0
+		# Phase 2 generic produce becomes turnips.
+		if inventory.has("produce"):
+			inventory["turnip"] = int(inventory.get("turnip", 0)) + int(inventory.produce)
+			inventory.erase("produce")
+		if version == 1 and int(inventory.get("coins", 0)) == 0: inventory["coins"] = 20
 	cooker_built = bool(state.get("cooker_built", false))
-	cooking_timer = clampf(float(state.get("cooking_timer", 0.0)), 0.0, COOKING_SECONDS)
+	cooking_timer = maxf(0.0, float(state.get("cooking_timer", 0.0)))
 	pending_meals = maxi(0, int(state.get("pending_meals", 0)))
+	var saved_queue: Variant = state.get("cooking_queue", {})
+	cooking_queue = {}
+	if saved_queue is Dictionary:
+		for item in saved_queue.keys(): cooking_queue[str(item)] = int(saved_queue[item])
+	if pending_meals > 0 and cooking_queue.is_empty(): cooking_queue["cooked_meat"] = pending_meals
 	dawns_since_chest_restock = clampi(int(state.get("dawns_since_chest_restock", 0)), 0, CHEST_RESTOCK_DAWNS - 1)
 	tutorial_seen = bool(state.get("tutorial_seen", false))
 	wave = maxi(1, int(state.get("wave", 1)))
@@ -783,16 +1929,34 @@ func _load_progress() -> void:
 	level = maxi(1, int(state.get("level", 1)))
 	level_xp = maxi(0, int(state.get("level_xp", 0)))
 	next_level_xp = maxi(1, int(state.get("next_level_xp", 5 + level * 3)))
+	day_count = maxi(1, int(state.get("day_count", wave)))
 	is_night = bool(state.get("is_night", false))
 	day_clock = float(state.get("day_clock", 0.0))
+	weather = str(state.get("weather", "clear"))
+	dusk_warned = bool(state.get("dusk_warned", false))
+	night_kind = str(state.get("night_kind", ""))
+	if night_kind.is_empty(): _plan_night()
+	night_waves_total = maxi(1, int(state.get("night_waves_total", mini(6, 2 + day_count / 3))))
 	# If loading into night, resume a wave instead of silently skipping it.
 	if is_night:
+		night_wave = maxi(1, int(state.get("night_wave", 1)))
 		remaining_to_spawn = maxi(0, int(state.get("remaining_to_spawn", 5 + wave * 2)))
 		in_intermission = bool(state.get("in_intermission", false))
 		intermission_timer = float(state.get("intermission_timer", 0.0))
 	else:
 		remaining_to_spawn = 0
 		in_intermission = false
+		night_wave = 0
+	var saved_buffs: Variant = state.get("buffs", {})
+	buffs = {}
+	if saved_buffs is Dictionary:
+		for key in saved_buffs.keys(): buffs[str(key)] = float(saved_buffs[key])
+	var saved_tools: Variant = state.get("tools", {})
+	if saved_tools is Dictionary:
+		for key in tools.keys(): tools[key] = int(saved_tools.get(key, 0))
+	home_level = clampi(int(state.get("home_level", 1)), 1, 3)
+	home.call("set_home_level", home_level)
+	selected_seed = str(state.get("selected_seed", "seeds"))
 	var saved_position: Array = state.get("position", [_world_point(Vector2(1440,1092)).x, _world_point(Vector2(1440,1092)).y])
 	if saved_position.size() >= 2: player.global_position = Vector2(float(saved_position[0]),float(saved_position[1])).clamp(Vector2(64,64),WORLD_SIZE-Vector2(64,64))
 	player.max_health = maxi(10,int(state.get("max_health",10)))
@@ -808,13 +1972,19 @@ func _load_progress() -> void:
 	player.chain_lightning = bool(state.get("chain_lightning",false))
 	player.explosive_bullets = bool(state.get("explosive_bullets",false))
 	player.dash_blast = bool(state.get("dash_blast",false))
+	player.frost_shots = bool(state.get("frost_shots",false))
+	player.orbit_blades = int(state.get("orbit_blades",0))
+	player.lifesteal = float(state.get("lifesteal",0.0))
+	# Armour max-health bonus is already part of the saved max_health.
+	player.armor_tier = clampi(int(state.get("armor_tier",0)),0,4)
 	player.health_changed.emit(player.health,player.max_health)
 	var controller: Node = player.weapons
 	for pair in [["unlocked","unlocked"],["blueprints","blueprints"],["loaded","loaded"],["reserve","reserve"]]:
 		var saved_array: Variant = state.get(pair[0], [])
 		var destination: Array = controller.get(pair[1])
-		if saved_array is Array and saved_array.size() == destination.size():
-			for i in destination.size():
+		if saved_array is Array:
+			# Older saves have fewer weapons; copy what exists and keep defaults for new ones.
+			for i in mini(destination.size(), saved_array.size()):
 				destination[i] = bool(saved_array[i]) if pair[1] in ["unlocked","blueprints"] else int(saved_array[i])
 			controller.set(pair[1],destination)
 	controller.set("weapon_index",clampi(int(state.get("weapon_index",0)),0,controller.weapons.size()-1))
@@ -824,13 +1994,38 @@ func _load_progress() -> void:
 	for i in mini(saved_chests.size(),treasure_nodes.size()):
 		if bool(saved_chests[i]): treasure_nodes[i].open()
 	var saved_broken: Array = state.get("broken_nodes", [])
+	var broken_lookup: Dictionary = {}
+	for position_data in saved_broken:
+		if position_data is Array and position_data.size() >= 2:
+			broken_lookup[Vector2i(int(position_data[0]), int(position_data[1]))] = int(position_data[2]) if position_data.size() >= 3 else day_count
 	for resource in get_tree().get_nodes_in_group("gatherables"):
-		for position_data in saved_broken:
-			if position_data is Array and position_data.size() >= 2 and absf(resource.position.x-float(position_data[0])) < 1.0 and absf(resource.position.y-float(position_data[1])) < 1.0:
-				resource.call("restore_broken")
+		var key := Vector2i(roundi(resource.position.x), roundi(resource.position.y))
+		if broken_lookup.has(key): resource.call("restore_broken", int(broken_lookup[key]))
 	var saved_crops: Array = state.get("crops", [])
-	for crop in get_tree().get_nodes_in_group("crops"):
+	if version >= 2:
+		for crop in crop_root.get_children():
+			crop_root.remove_child(crop)
+			crop.queue_free()
+		building.set("cells", {})
 		for saved_crop in saved_crops:
-			if absf(crop.position.x-float(saved_crop.get("x",0.0))) < 1.0 and absf(crop.position.y-float(saved_crop.get("y",0.0))) < 1.0:
-				crop.call("restore_crop",bool(saved_crop.get("planted",false)),float(saved_crop.get("growth",0.0)),self)
+			if not saved_crop is Dictionary: continue
+			var plot := _create_plot(Vector2(float(saved_crop.get("x", 0.0)), float(saved_crop.get("y", 0.0))))
+			plot.call("restore_crop", bool(saved_crop.get("planted", false)), float(saved_crop.get("growth", 0.0)), self, str(saved_crop.get("crop", "turnip")), bool(saved_crop.get("watered", false)), bool(saved_crop.get("withered", false)))
+	else:
+		# Phase 2 saves stored seconds of growth on the five starter plots.
+		for crop in get_tree().get_nodes_in_group("crops"):
+			for saved_crop in saved_crops:
+				if absf(crop.position.x-float(saved_crop.get("x",0.0))) < 40.0 and absf(crop.position.y-float(saved_crop.get("y",0.0))) < 40.0:
+					var planted := bool(saved_crop.get("planted",false))
+					var ready := float(saved_crop.get("growth",0.0)) >= 90.0
+					crop.call("restore_crop", planted, 2.0 if ready else 0.0, self, "turnip")
+	var saved_structures: Variant = state.get("structures", [])
+	if saved_structures is Array: building.call("restore", saved_structures)
+	var saved_progression: Variant = state.get("progression", {})
+	if saved_progression is Dictionary: progression.call("from_dict", saved_progression)
+	for item in inventory.keys(): progression.call("mark_seen", str(item))
+	var saved_services: Variant = state.get("services", {})
+	if saved_services is Dictionary: services.call("from_dict", saved_services)
+	if version == 1: services.call("on_new_day", day_count)
+	_apply_buffs()
 	if is_instance_valid(hud_view): hud_view.call("set_inventory",inventory)

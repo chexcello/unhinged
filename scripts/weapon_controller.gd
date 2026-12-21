@@ -22,7 +22,7 @@ func _ready() -> void:
 		loaded.append(data.magazine_size)
 		reserve.append(data.reserve_size)
 		unlocked.append(data.id == &"fists")
-		blueprints.append(data.id in [&"fists", &"sword"])
+		blueprints.append(data.id in [&"fists", &"sword", &"cleaver"])
 	_notify()
 
 func update_aim_and_fire(mouse_world: Vector2, delta: float) -> void:
@@ -74,7 +74,7 @@ func _melee_attack(weapon: WeaponData, mouse_world: Vector2) -> void:
 				best_distance = distance
 				best = candidate
 	if not best: return
-	var power := weapon.damage + player.damage_bonus
+	var power := weapon.damage + player.total_damage_bonus()
 	if best.is_in_group("gatherables"):
 		best.call("hit", power)
 	else:
@@ -110,7 +110,7 @@ func craft_options(scrap: int, crystals: int) -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
 	for i in weapons.size():
 		var data := weapons[i]
-		if data.pattern not in [&"fist", &"sword"] and blueprints[i] and not unlocked[i]:
+		if data.pattern not in [&"fist", &"sword"] and blueprints[i] and not unlocked[i] and data.rarity not in ["FORGED", "MYTHIC"]:
 			options.append({"id": data.id, "name": data.display_name, "rarity": data.rarity, "scrap": data.craft_scrap, "crystals": data.craft_crystals, "ready": scrap >= data.craft_scrap and crystals >= data.craft_crystals})
 	return options
 
@@ -185,6 +185,8 @@ func _fire(direction: Vector2, weapon: WeaponData) -> void:
 			shot_dir = direction.rotated(spread)
 		elif count > 1:
 			shot_dir = direction.rotated((float(i) - float(count - 1) * 0.5) * 0.09)
+		if weapon.pattern == &"flame":
+			shot_dir = shot_dir.rotated(randf_range(-0.28, 0.28))
 		_spawn_projectile(shot_dir, weapon)
 	_notify()
 
@@ -192,7 +194,7 @@ func _spawn_projectile(direction: Vector2, weapon: WeaponData) -> void:
 	var projectile := Area2D.new()
 	projectile.set_script(ProjectileScript)
 	projectile.global_position = player.global_position + direction * 17.0
-	projectile.call("setup", direction, weapon.projectile_speed, weapon.damage + player.damage_bonus, weapon.projectile_color, weapon.pattern, &"player", weapon.projectile_radius, player)
+	projectile.call("setup", direction, weapon.projectile_speed, weapon.damage + player.total_damage_bonus(), weapon.projectile_color, weapon.pattern, &"player", weapon.projectile_radius, player)
 	get_tree().current_scene.add_child(projectile)
 
 func _aimed_enemy(max_distance: float, mouse_world: Vector2) -> Node2D:

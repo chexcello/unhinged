@@ -44,6 +44,80 @@ static func create_for_wave(type_name: String, wave: int) -> Resource:
 			data.attack_cooldown = 1.7
 			data.attack_damage = 1
 			data.xp_reward = 3
+		# --- Phase 3 biome & night enemies ---
+		"slime":
+			data.max_health = 5 + wave
+			data.move_speed = 70.0 + wave
+			data.attack_range = 26.0
+			data.attack_cooldown = 0.9
+			data.xp_reward = 2
+		"slimelet":
+			data.max_health = 2 + int(wave / 3)
+			data.move_speed = 95.0 + wave
+			data.attack_range = 22.0
+			data.attack_cooldown = 0.8
+		"bat":
+			data.max_health = 3 + int(wave / 2)
+			data.move_speed = 120.0 + wave * 2.0
+			data.attack_range = 24.0
+			data.attack_cooldown = 0.75
+			data.xp_reward = 2
+		"golem":
+			data.max_health = mini(60, 14 + wave * 2)
+			data.move_speed = 32.0 + wave * 0.6
+			data.attack_range = 210.0
+			data.attack_cooldown = 2.1
+			data.attack_damage = 2
+			data.xp_reward = 4
+		"skeleton":
+			data.max_health = 4 + int(wave / 2)
+			data.move_speed = 58.0 + wave
+			data.attack_range = 230.0
+			data.attack_cooldown = 1.35
+			data.xp_reward = 2
+		"lurker":
+			data.max_health = 6 + wave
+			data.move_speed = 54.0 + wave
+			data.attack_range = 28.0
+			data.attack_cooldown = 0.9
+			data.attack_damage = 2
+			data.xp_reward = 3
+		"wraith":
+			data.max_health = 5 + wave
+			data.move_speed = 72.0 + wave * 1.5
+			data.attack_range = 28.0
+			data.attack_cooldown = 1.0
+			data.xp_reward = 3
+		"hound":
+			data.max_health = 4 + int(wave / 2)
+			data.move_speed = 105.0 + wave * 2.0
+			data.attack_range = 26.0
+			data.attack_cooldown = 0.7
+			data.xp_reward = 2
+		"rootmaw":
+			data.display_name = "Rootmaw"
+			data.max_health = 80 + wave * 6
+			data.move_speed = 44.0
+			data.attack_range = 300.0
+			data.attack_cooldown = 3.0
+			data.attack_damage = 2
+			data.xp_reward = 30
+		"crag_golem":
+			data.display_name = "Crag Golem"
+			data.max_health = 120 + wave * 7
+			data.move_speed = 36.0
+			data.attack_range = 320.0
+			data.attack_cooldown = 2.2
+			data.attack_damage = 2
+			data.xp_reward = 40
+		"bog_mother":
+			data.display_name = "Bog Mother"
+			data.max_health = 105 + wave * 7
+			data.move_speed = 40.0
+			data.attack_range = 300.0
+			data.attack_cooldown = 2.6
+			data.attack_damage = 2
+			data.xp_reward = 40
 		_:
 			data.id = &"melee"
 			data.display_name = "Melee"

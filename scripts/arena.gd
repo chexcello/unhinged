@@ -1,6 +1,7 @@
 extends Node2D
 
 const ResourceNodeScript := preload("res://scripts/resource_node.gd")
+const Biomes := preload("res://scripts/biomes.gd")
 
 const TILE := 32
 const WORLD_SIZE := Vector2i(4096, 3072)
@@ -8,8 +9,20 @@ const WORLD_SCALE := Vector2(4096.0 / 2880.0, 3072.0 / 1920.0)
 const TREASURE_SITES := [
 	Vector2(360, 320), Vector2(2520, 340), Vector2(360, 1580), Vector2(2520, 1580),
 	Vector2(1440, 280), Vector2(1440, 1640), Vector2(700, 960), Vector2(2180, 960),
-	Vector2(2380, 980), Vector2(1270,400)
+	Vector2(2380, 980), Vector2(1270,400),
+	# Phase 3 hidden caches.
+	Vector2(2790, 840), Vector2(170, 1840), Vector2(2790, 140), Vector2(150, 130), Vector2(2790, 1850)
 ]
+## Obstacle mix per biome: [kind, weight]. Every kind is a gatherable resource node.
+const BIOME_MIX := {
+	"grassland": [["tree", 5], ["stone", 3], ["bush", 4], ["crate", 1]],
+	"forest": [["tree", 9], ["bush", 4], ["mushroom", 2], ["stone", 1]],
+	"mines": [["stone", 4], ["coal", 4], ["copper", 4], ["iron", 2], ["gold", 1]],
+	"caves": [["stone", 3], ["iron", 3], ["gold", 2], ["glowcap", 2], ["coal", 2], ["moonstone", 1]],
+	"ruins": [["crate", 4], ["relic", 3], ["stone", 3], ["bush", 2]],
+	"gloomfen": [["deadtree", 5], ["bush", 3], ["mushroom", 3], ["stone", 1]],
+}
+const BIOME_FILL := {"grassland": 0.30, "forest": 0.58, "mines": 0.5, "caves": 0.5, "ruins": 0.42, "gloomfen": 0.42}
 
 var obstacles: Array[Dictionary] = []
 var decoration_seed := 49173
@@ -22,10 +35,10 @@ func _ready() -> void:
 
 func _build_gatherables() -> void:
 	for obstacle in obstacles:
-		if obstacle.kind not in ["tree", "boulder"]: continue
+		if obstacle.kind in ["shrub"]: continue
 		var node := Node2D.new()
 		node.set_script(ResourceNodeScript)
-		node.call("configure", "tree" if obstacle.kind == "tree" else "stone")
+		node.call("configure", "stone" if obstacle.kind == "boulder" else obstacle.kind)
 		node.position = obstacle.position
 		add_child(node)
 
@@ -41,8 +54,12 @@ func _draw() -> void:
 			var path := _on_path(center)
 			var base_center: Vector2 = center / WORLD_SCALE
 			var ruin := absf(base_center.x - 1440.0) < 208.0 and absf(base_center.y - 960.0) < 144.0
-			var base := Color("4b9148") if hash_value > 2 else Color("3e8045")
-			if path:
+			var biome := Biomes.biome_at(center)
+			var ground: Array = Biomes.GROUND.get(biome, Biomes.GROUND.grassland)
+			var base: Color = ground[0] if hash_value > 2 else ground[1]
+			if path and biome == "caves":
+				base = Color("4c4658") if hash_value > 2 else Color("443f51")
+			elif path:
 				base = Color("bc8954") if hash_value > 2 else Color("a7774b")
 			elif ruin:
 				base = Color("636274") if hash_value > 2 else Color("58596a")
@@ -50,6 +67,8 @@ func _draw() -> void:
 			if ruin:
 				draw_rect(Rect2(x + 2, y + 2, 28, 3), Color("858393"))
 				draw_rect(Rect2(x + 4, y + 26, 20, 2), Color("45495c"))
+			elif not path and biome != "grassland":
+				_draw_biome_detail(biome, x, y, hash_value)
 			elif hash_value == 0:
 				draw_rect(Rect2(x + 7, y + 8, 3, 3), Color("74a94f"))
 				draw_rect(Rect2(x + 22, y + 20, 3, 3), Color("315f3e"))
@@ -62,13 +81,14 @@ func _draw() -> void:
 	for i in 480:
 		var flower := Vector2(rng.randi_range(70, WORLD_SIZE.x - 70), rng.randi_range(70, WORLD_SIZE.y - 70))
 		if _on_path(flower): continue
+		if Biomes.biome_at(flower) in ["caves", "mines", "gloomfen"]: continue
 		var color := Color("f280a3") if i % 3 == 0 else (Color("f5e28a") if i % 3 == 1 else Color("d9a5f4"))
 		draw_rect(Rect2(flower + Vector2(-3, 0), Vector2(7, 3)), color)
 		draw_rect(Rect2(flower + Vector2(0, -3), Vector2(3, 8)), color)
 		draw_rect(Rect2(flower + Vector2(0, 0), Vector2(2, 2)), Color("fff1a0"))
 	# Chunky original obstacles cast simple pixel shadows and match their colliders.
 	for obstacle in obstacles:
-		if obstacle.kind not in ["tree", "boulder"]: _draw_obstacle(obstacle)
+		if obstacle.kind in ["shrub"]: _draw_obstacle(obstacle)
 	# Stone edging stays inside the true world boundary.
 	for x in range(0, WORLD_SIZE.x, TILE):
 		_draw_wall_tile(Vector2(x, 0), x / TILE)
@@ -86,29 +106,83 @@ func _on_path(point: Vector2) -> bool:
 func _build_obstacles() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 90210
-	for y in range(176, WORLD_SIZE.y - 140, 160):
-		for x in range(176, WORLD_SIZE.x - 140, 160):
-			var point := Vector2(x, y)
-			if (point / WORLD_SCALE).distance_to(Vector2(1440, 960)) < 420.0 or _on_path(point): continue
-			var near_cache := false
-			for cache_position in TREASURE_SITES:
-				if (point / WORLD_SCALE).distance_to(cache_position) < 92.0:
-					near_cache = true
-					break
-			if near_cache or rng.randf() > 0.32: continue
-			var kind: String = ["tree", "boulder", "crate", "shrub"][rng.randi_range(0, 3)]
-			var shape_size := Vector2(50, 38)
-			var collider_offset := Vector2.ZERO
-			match kind:
-				"tree":
-					shape_size = Vector2(30, 44)
-					collider_offset = Vector2(0, 17)
-				"crate":
-					shape_size = Vector2(62, 30)
-				"shrub":
-					shape_size = Vector2(50, 36)
-					collider_offset = Vector2(0, -2)
-			obstacles.append({"position": point, "kind": kind, "size": shape_size, "collider_offset": collider_offset})
+	var cave_walls: Array[Rect2] = Biomes.cave_wall_rects()
+	for y in range(160, WORLD_SIZE.y - 120, 128):
+		for x in range(160, WORLD_SIZE.x - 120, 128):
+			var jitter := Vector2(rng.randi_range(-30, 30), rng.randi_range(-26, 26))
+			var point := Vector2(x, y) + jitter
+			var base_point: Vector2 = point / WORLD_SCALE
+			var roll := rng.randf()
+			var pick_roll := rng.randf()
+			if base_point.distance_to(Vector2(1440, 960)) < 420.0 or _on_path(point): continue
+			if _blocked_by_feature(base_point, point, cave_walls): continue
+			var biome := Biomes.biome_at(point)
+			if roll > float(BIOME_FILL.get(biome, 0.3)): continue
+			var kind := _pick_kind(biome, pick_roll, base_point)
+			obstacles.append({"position": point, "kind": kind, "size": Vector2(50, 38), "collider_offset": Vector2.ZERO})
+	# Rare resource locations get guaranteed clusters.
+	var grove: Vector2 = Biomes.poi("ancient_grove").at
+	for i in 7:
+		var angle := TAU * float(i) / 7.0
+		obstacles.append({"position": (grove + Vector2.RIGHT.rotated(angle) * 95.0) * WORLD_SCALE, "kind": "elderwood", "size": Vector2(30, 44), "collider_offset": Vector2.ZERO})
+	var grotto: Vector2 = Biomes.poi("crystal_grotto").at
+	for i in 6:
+		var angle := TAU * float(i) / 6.0 + 0.3
+		obstacles.append({"position": (grotto + Vector2.RIGHT.rotated(angle) * 70.0) * WORLD_SCALE, "kind": "crystal" if i % 2 == 0 else "moonstone", "size": Vector2(50, 38), "collider_offset": Vector2.ZERO})
+	var mine: Vector2 = Biomes.poi("old_mine").at
+	for offset in [Vector2(-110, 40), Vector2(110, 40), Vector2(-60, 95), Vector2(70, 100)]:
+		obstacles.append({"position": (mine + offset) * WORLD_SCALE, "kind": "gold" if offset.x > 0 else "iron", "size": Vector2(50, 38), "collider_offset": Vector2.ZERO})
+
+func _pick_kind(biome: String, roll: float, base_point: Vector2) -> String:
+	var mix: Array = BIOME_MIX.get(biome, BIOME_MIX.grassland)
+	var total := 0.0
+	for entry in mix: total += float(entry[1])
+	var pick := roll * total
+	for entry in mix:
+		pick -= float(entry[1])
+		if pick <= 0.0:
+			# Deeper into the mines (further north-east) ores get richer.
+			if biome == "mines" and str(entry[0]) == "stone" and base_point.x > 2450.0: return "iron"
+			return str(entry[0])
+	return str(mix[0][0])
+
+func _blocked_by_feature(base_point: Vector2, world_point: Vector2, cave_walls: Array[Rect2]) -> bool:
+	for cache_position in TREASURE_SITES:
+		if base_point.distance_to(cache_position) < 92.0: return true
+	for entry in Biomes.POIS:
+		var keep_clear: float = float(entry.radius) * (0.65 if entry.kind in ["lair", "rare"] else 1.0)
+		if entry.kind == "lake": continue
+		if base_point.distance_to(entry.at) < keep_clear: return true
+	for rect in cave_walls:
+		if rect.grow(48.0).has_point(world_point): return true
+	# Keep the shoreline of the river and ponds walkable.
+	if absf(base_point.y - Biomes.river_y(clampf(base_point.x, 220.0, 2710.0))) < 90.0 and base_point.x > 180.0 and base_point.x < 2740.0: return true
+	for pond in [Vector2(560,1180), Vector2(2310,1220), Vector2(900,420), Vector2(260,1220), Vector2(940,1470), Vector2(1960,390), Vector2(2690,1320), Vector2(740,420), Vector2(1980,1510)]:
+		if base_point.distance_to(pond) < 200.0: return true
+	return false
+
+func _draw_biome_detail(biome: String, x: int, y: int, hash_value: int) -> void:
+	match biome:
+		"forest":
+			if hash_value == 0: draw_rect(Rect2(x + 6, y + 9, 6, 3), Color("244c2f"))
+			elif hash_value == 3: draw_rect(Rect2(x + 18, y + 15, 4, 8), Color("4e8546"))
+			elif hash_value == 6: draw_rect(Rect2(x + 10, y + 22, 7, 2), Color("6a4b39"))
+		"mines":
+			if hash_value == 0: draw_rect(Rect2(x + 8, y + 10, 6, 4), Color("5a4e46"))
+			elif hash_value == 5: draw_rect(Rect2(x + 19, y + 20, 4, 3), Color("a08d78"))
+			elif hash_value == 8: draw_rect(Rect2(x + 4, y + 25, 9, 2), Color("3f3836"))
+		"caves":
+			if hash_value == 0: draw_rect(Rect2(x + 9, y + 9, 5, 5), Color("2a2738"))
+			elif hash_value == 4: draw_rect(Rect2(x + 20, y + 17, 3, 3), Color("6ee7cf", 0.55))
+			elif hash_value == 7: draw_rect(Rect2(x + 5, y + 24, 12, 2), Color("514c66"))
+		"ruins":
+			if hash_value == 0: draw_rect(Rect2(x + 3, y + 3, 26, 3), Color("8a8b76"))
+			elif hash_value == 2: draw_rect(Rect2(x + 12, y + 14, 8, 8), Color("7d8770"))
+			elif hash_value == 9: draw_rect(Rect2(x + 6, y + 20, 5, 5), Color("4f7a45"))
+		"gloomfen":
+			if hash_value == 0: draw_rect(Rect2(x + 5, y + 8, 14, 6), Color("2e3f4a"))
+			elif hash_value == 3: draw_rect(Rect2(x + 20, y + 18, 3, 6), Color("5b6b45"))
+			elif hash_value == 6: draw_rect(Rect2(x + 9, y + 24, 4, 3), Color("8b6fa6", 0.6))
 
 func _build_collisions() -> void:
 	var walls := get_node("Walls") as StaticBody2D
@@ -117,8 +191,10 @@ func _build_collisions() -> void:
 	_add_collision(walls, Vector2(32, WORLD_SIZE.y), Vector2(16, WORLD_SIZE.y * 0.5))
 	_add_collision(walls, Vector2(32, WORLD_SIZE.y), Vector2(WORLD_SIZE.x - 16, WORLD_SIZE.y * 0.5))
 	for obstacle in obstacles:
-		if obstacle.kind in ["tree", "boulder"]: continue
+		if obstacle.kind != "shrub": continue
 		_add_collision(walls, obstacle.size, obstacle.position + obstacle.collider_offset)
+	for rect in Biomes.cave_wall_rects():
+		_add_collision(walls, rect.size, rect.get_center())
 
 func _add_collision(parent_body: StaticBody2D, shape_size: Vector2, center: Vector2) -> void:
 	var shape_node := CollisionShape2D.new()
