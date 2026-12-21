@@ -28,6 +28,7 @@ var obstacles: Array[Dictionary] = []
 var decoration_seed := 49173
 
 func _ready() -> void:
+	z_index = -10
 	_build_obstacles()
 	_build_collisions()
 	_build_gatherables()
@@ -40,6 +41,8 @@ func _build_gatherables() -> void:
 		node.set_script(ResourceNodeScript)
 		node.call("configure", "stone" if obstacle.kind == "boulder" else obstacle.kind)
 		node.position = obstacle.position
+		node.z_as_relative = false
+		node.z_index = 0
 		add_child(node)
 
 func _draw() -> void:
@@ -129,6 +132,9 @@ func _build_obstacles() -> void:
 	for i in 6:
 		var angle := TAU * float(i) / 6.0 + 0.3
 		obstacles.append({"position": (grotto + Vector2.RIGHT.rotated(angle) * 70.0) * WORLD_SCALE, "kind": "crystal" if i % 2 == 0 else "moonstone", "size": Vector2(50, 38), "collider_offset": Vector2.ZERO})
+	# Guarantee glowcap mushrooms inside the Hollow Caves alongside the crystal grotto.
+	for offset in [Vector2(-120, -40), Vector2(-105, 80), Vector2(-60, 155), Vector2(40, 260)]:
+		obstacles.append({"position": (grotto + offset) * WORLD_SCALE, "kind": "glowcap", "size": Vector2(30, 30), "collider_offset": Vector2.ZERO})
 	var mine: Vector2 = Biomes.poi("old_mine").at
 	for offset in [Vector2(-110, 40), Vector2(110, 40), Vector2(-60, 95), Vector2(70, 100)]:
 		obstacles.append({"position": (mine + offset) * WORLD_SCALE, "kind": "gold" if offset.x > 0 else "iron", "size": Vector2(50, 38), "collider_offset": Vector2.ZERO})
@@ -155,10 +161,26 @@ func _blocked_by_feature(base_point: Vector2, world_point: Vector2, cave_walls: 
 		if base_point.distance_to(entry.at) < keep_clear: return true
 	for rect in cave_walls:
 		if rect.grow(48.0).has_point(world_point): return true
-	# Keep the shoreline of the river and ponds walkable.
+	# Keep the shoreline of the river and ponds walkable (using each pond's real radius + margin).
 	if absf(base_point.y - Biomes.river_y(clampf(base_point.x, 220.0, 2710.0))) < 90.0 and base_point.x > 180.0 and base_point.x < 2740.0: return true
-	for pond in [Vector2(560,1180), Vector2(2310,1220), Vector2(900,420), Vector2(260,1220), Vector2(940,1470), Vector2(1960,390), Vector2(2690,1320), Vector2(740,420), Vector2(1980,1510)]:
-		if base_point.distance_to(pond) < 200.0: return true
+	var pond_specs := [
+		[Vector2(560, 1180), Vector2(150, 92)],
+		[Vector2(2310, 1220), Vector2(180, 112)],
+		[Vector2(900, 420), Vector2(104, 72)],
+		[Vector2(260, 1220), Vector2(104, 68)],
+		[Vector2(940, 1470), Vector2(132, 84)],
+		[Vector2(1960, 390), Vector2(126, 76)],
+		[Vector2(2690, 1320), Vector2(112, 74)],
+		[Vector2(670, 420), Vector2(76, 50)],
+		[Vector2(1980, 1510), Vector2(104, 66)],
+		[Vector2(2700, 1060), Vector2(64, 44)],
+	]
+	for spec in pond_specs:
+		var delta: Vector2 = base_point - spec[0]
+		var rx: float = spec[1].x + 36.0
+		var ry: float = spec[1].y + 36.0
+		if (delta.x * delta.x) / (rx * rx) + (delta.y * delta.y) / (ry * ry) < 1.0:
+			return true
 	return false
 
 func _draw_biome_detail(biome: String, x: int, y: int, hash_value: int) -> void:

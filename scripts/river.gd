@@ -43,17 +43,28 @@ func _segment_polygon(start_x: float, end_x: float, half_width: float) -> Packed
 	return points
 
 func _draw() -> void:
-	for segment in RANGES:
-		draw_colored_polygon(_segment_polygon(segment.x, segment.y, RIVER_HALF_WIDTH), Color("286b91"))
-		draw_colored_polygon(_segment_polygon(segment.x, segment.y, RIVER_HALF_WIDTH * 0.72), Color("398eae"))
-		for x in range(int(segment.x) + 20, int(segment.y), 80):
-			var y := center_y(x) + sin(ripple_time * 1.5 + x) * 21.0
-			draw_rect(Rect2(x, y, 23, 3), Color("b3f1df"))
+	# Continuous river channel with sandy banks so water flows visibly under every bridge.
+	draw_colored_polygon(_segment_polygon(220.0, 2710.0, RIVER_HALF_WIDTH + 9.0), Color("3c3b46"))
+	draw_colored_polygon(_segment_polygon(220.0, 2710.0, RIVER_HALF_WIDTH + 5.0), Color("9a8f6f"))
+	draw_colored_polygon(_segment_polygon(220.0, 2710.0, RIVER_HALF_WIDTH), Color("1f5d84"))
+	draw_colored_polygon(_segment_polygon(220.0, 2710.0, RIVER_HALF_WIDTH * 0.72), Color("2e86b2"))
+	draw_colored_polygon(_segment_polygon(220.0, 2710.0, RIVER_HALF_WIDTH * 0.42), Color("44a3c9"))
+	for end_x in [220.0, 2710.0]:
+		var ey := center_y(end_x)
+		draw_rect(Rect2(end_x - 10, ey - RIVER_HALF_WIDTH - 10, 20, (RIVER_HALF_WIDTH + 10) * 2.0), Color("5d5c66"))
+		draw_rect(Rect2(end_x - 7, ey - RIVER_HALF_WIDTH - 6, 14, (RIVER_HALF_WIDTH + 6) * 2.0), Color("7d7b74"))
+	for x in range(240, 2690, 72):
+		var y := center_y(x) + sin(ripple_time * 1.5 + x) * 21.0
+		draw_rect(Rect2(x + fmod(ripple_time * 16.0, 20.0), y, 22, 3), Color("b8f4ea", 0.8))
 	for bridge in BRIDGE_X:
 		var y := center_y(bridge)
+		draw_rect(Rect2(bridge - 42, y - 78, 84, 156), Color("2c2230"))
 		draw_rect(Rect2(bridge - 38, y - 76, 76, 152), Color("423447"))
 		draw_rect(Rect2(bridge - 34, y - 72, 68, 144), Color("986d4d"))
 		for plank_y in range(int(y - 64), int(y + 64), 16):
 			draw_rect(Rect2(bridge - 31, plank_y, 62, 3), Color("c08a5a"))
 		draw_rect(Rect2(bridge - 39, y - 76, 4, 152), Color("3d3345"))
 		draw_rect(Rect2(bridge + 35, y - 76, 4, 152), Color("3d3345"))
+		for post_y in [y - 74, y - 24, y + 24, y + 70]:
+			draw_rect(Rect2(bridge - 41, post_y - 3, 8, 8), Color("6a4430"))
+			draw_rect(Rect2(bridge + 33, post_y - 3, 8, 8), Color("6a4430"))

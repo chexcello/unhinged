@@ -36,7 +36,7 @@ const POIS := [
 	{"id": "watchtower", "name": "OLD WATCHTOWER", "at": Vector2(1060, 1660), "radius": 110.0, "kind": "structure"},
 	{"id": "old_mine", "name": "OLD MINE SHAFT", "at": Vector2(2240, 230), "radius": 120.0, "kind": "structure"},
 	{"id": "crystal_grotto", "name": "CRYSTAL GROTTO", "at": Vector2(2730, 900), "radius": 120.0, "kind": "rare"},
-	{"id": "rootmaw_lair", "name": "ROOTMAW'S HOLLOW", "at": Vector2(430, 900), "radius": 140.0, "kind": "lair", "boss": "rootmaw"},
+	{"id": "rootmaw_lair", "name": "ROOTMAW'S HOLLOW", "at": Vector2(340, 1015), "radius": 140.0, "kind": "lair", "boss": "rootmaw"},
 	{"id": "crag_lair", "name": "CRAG GOLEM PIT", "at": Vector2(2700, 250), "radius": 140.0, "kind": "lair", "boss": "crag_golem"},
 	{"id": "bog_lair", "name": "BOG MOTHER'S NEST", "at": Vector2(400, 1700), "radius": 150.0, "kind": "lair", "boss": "bog_mother"},
 	{"id": "ruins_altar", "name": "HOLLOW ALTAR", "at": Vector2(2400, 1720), "radius": 120.0, "kind": "altar"},

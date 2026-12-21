@@ -9,6 +9,7 @@ const UpgradeCatalog := preload("res://scripts/upgrade_catalog.gd")
 const HomeScene := preload("res://scenes/home.tscn")
 const WaterScene := preload("res://scenes/water_source.tscn")
 const RiverScene := preload("res://scenes/river.tscn")
+const RiverScript := preload("res://scripts/river.gd")
 const AnimalScene := preload("res://scenes/animal.tscn")
 const CropScene := preload("res://scenes/crop.tscn")
 const HomeInteriorScene := preload("res://scenes/home_interior.tscn")
@@ -62,7 +63,7 @@ const POND_SPECS := [
 	{"at": Vector2(940, 1470), "radius": Vector2(132, 84)},
 	{"at": Vector2(1960, 390), "radius": Vector2(126, 76)},
 	{"at": Vector2(2690, 1320), "radius": Vector2(112, 74)},
-	{"at": Vector2(740, 420), "radius": Vector2(84, 56)},
+	{"at": Vector2(670, 420), "radius": Vector2(76, 50)},
 	{"at": Vector2(1980, 1510), "radius": Vector2(104, 66)},
 	{"at": Vector2(2700, 1060), "radius": Vector2(64, 44)},
 ]
@@ -163,6 +164,13 @@ var wildlife_nodes: Dictionary = {}
 var crop_root: Node2D
 var actors_root: Node2D
 var loading := false
+var in_main_menu := true
+var pause_open := false
+var progress_reset := false
+var death_restart_delay := 0.0
+
+static var _boot_skip_menu := false
+static var _boot_open_tutorial := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -180,6 +188,16 @@ func _ready() -> void:
 	hud_view.tutorial_closed.connect(_on_tutorial_closed)
 	hud_view.menu_selected.connect(_on_menu_selected)
 	hud_view.menu_closed.connect(_on_menu_closed)
+	hud_view.play_requested.connect(_on_play_requested)
+	hud_view.new_game_requested.connect(_on_new_game_requested)
+	hud_view.pause_requested.connect(_toggle_pause_menu)
+	hud_view.resume_requested.connect(_close_pause_menu)
+	hud_view.save_requested.connect(_on_manual_save_requested)
+	hud_view.keybinds_requested.connect(_toggle_keybinds)
+	hud_view.keybinds_closed.connect(_on_keybinds_closed)
+	hud_view.reset_requested.connect(_on_reset_requested)
+	hud_view.main_menu_requested.connect(_return_to_main_menu)
+	hud_view.respawn_requested.connect(_respawn_after_death)
 	progression = Node.new()
 	progression.name = "Progression"
 	progression.set_script(ProgressionScript)
@@ -204,14 +222,25 @@ func _ready() -> void:
 	_build_world_life()
 	_load_progress()
 	last_walk_position = player.global_position
-	if not tutorial_seen:
-		tutorial_open = true
-		hud_view.call("show_tutorial")
-		get_tree().paused = true
 	_update_hud()
 	_push_hud_info()
+	if _boot_skip_menu:
+		_boot_skip_menu = false
+		in_main_menu = false
+		var want_tut := _boot_open_tutorial
+		_boot_open_tutorial = false
+		if want_tut and not tutorial_seen:
+			tutorial_open = true
+			hud_view.call("show_tutorial")
+			get_tree().paused = true
+		else:
+			get_tree().paused = false
+	else:
+		_open_main_menu()
 
 func _process(delta: float) -> void:
+	if death_restart_delay > 0.0:
+		death_restart_delay = maxf(0.0, death_restart_delay - delta)
 	if get_tree().paused: return
 	_tick_cooking(delta)
 	_tick_buffs(delta)
@@ -1096,7 +1125,7 @@ func _start_fishing(spot: Vector2, water: Node) -> void:
 		return
 	var used_bait := remove_inventory("bait", 1)
 	var wait := randf_range(2.0, 5.0) * (0.6 if used_bait else 1.0) * (0.8 if int(tools.rod) >= 2 else 1.0)
-	fishing = {"state": "wait", "timer": wait, "spot": spot, "origin": player.global_position, "river": water.get_script() == RiverScene.instantiate().get_script(), "needle": 0.0, "dir": 1.0, "fish": "", "zone": 0.5}
+	fishing = {"state": "wait", "timer": wait, "spot": spot, "origin": player.global_position, "river": water.get_script() == RiverScript, "needle": 0.0, "dir": 1.0, "fish": "", "zone": 0.5}
 	player.busy = true
 	toast("CAST! WAIT FOR A BITE%s" % (" (BAIT USED)" if used_bait else ""), 1.6)
 
@@ -1588,8 +1617,25 @@ func _on_player_damaged(_amount: int) -> void:
 
 func _on_player_died() -> void:
 	game_over = true
+	death_restart_delay = 0.35
 	progression.call("add_stat", "deaths")
 	_cancel_fishing()
+	_set_build_mode(false)
+	menu_open = ""
+	craft_panel_open = false
+	level_choice_open = false
+	inventory_open = false
+	map_open = false
+	journal_page = 0
+	pause_open = false
+	hud_view.call("close_menu")
+	hud_view.call("close_upgrade_choices")
+	hud_view.call("close_craft_choices")
+	hud_view.call("close_pause_menu")
+	hud_view.call("close_keybinds")
+	hud_view.call("set_inventory_open", false, inventory)
+	hud_view.call("set_map_open", false)
+	hud_view.call("set_journal", 0, {})
 	_save_progress(true)
 	get_tree().paused = true
 	hud_view.call("show_game_over", kills, xp_total)
@@ -1653,12 +1699,14 @@ func close_menu() -> void:
 	menu_open = ""
 	craft_panel_open = false
 	hud_view.call("close_menu")
-	get_tree().paused = false
+	if not in_main_menu and not pause_open and not game_over and not tutorial_open and not level_choice_open:
+		get_tree().paused = false
 
 func _on_menu_closed() -> void:
 	menu_open = ""
 	craft_panel_open = false
-	get_tree().paused = false
+	if not in_main_menu and not pause_open and not game_over and not tutorial_open and not level_choice_open:
+		get_tree().paused = false
 
 func _on_menu_selected(menu_id: String, row_id: String) -> void:
 	if row_id == "close" or row_id == "locked":
@@ -1678,12 +1726,163 @@ func _on_menu_selected(menu_id: String, row_id: String) -> void:
 	else:
 		services.call("handle_menu", menu_id, row_id)
 
+func has_save_file() -> bool:
+	return _read_save(SAVE_PATH) != null or _read_save(SAVE_PATH + ".bak") != null
+
+func _save_summary_text() -> String:
+	var saved: Variant = _read_save(SAVE_PATH)
+	if saved == null: saved = _read_save(SAVE_PATH + ".bak")
+	if not (saved is Dictionary): return ""
+	var d := int(saved.get("day_count", saved.get("wave", 1)))
+	var lv := int(saved.get("level", 1))
+	var k := int(saved.get("kills", 0))
+	return "SAVE: DAY %d  |  LEVEL %d  |  %d KILLS" % [d, lv, k]
+
+func _open_main_menu() -> void:
+	in_main_menu = true
+	pause_open = false
+	inventory_open = false
+	map_open = false
+	journal_page = 0
+	menu_open = ""
+	craft_panel_open = false
+	hud_view.call("close_menu")
+	hud_view.call("close_upgrade_choices")
+	hud_view.call("close_craft_choices")
+	hud_view.call("clear_game_over")
+	hud_view.call("set_inventory_open", false, inventory)
+	hud_view.call("set_map_open", false)
+	hud_view.call("set_journal", 0, {})
+	get_tree().paused = true
+	hud_view.call("show_main_menu", has_save_file(), _save_summary_text())
+
+func _on_play_requested() -> void:
+	in_main_menu = false
+	hud_view.call("close_main_menu")
+	if not tutorial_seen:
+		tutorial_open = true
+		hud_view.call("show_tutorial")
+		get_tree().paused = true
+	else:
+		get_tree().paused = false
+	_update_hud()
+	_push_hud_info()
+
+func _on_new_game_requested() -> void:
+	hud_view.call("show_reset_confirm", "new_game", func(): reset_progress(true))
+
+func _on_reset_requested() -> void:
+	hud_view.call("show_reset_confirm", "reset", func(): reset_progress(not in_main_menu))
+
+func reset_progress(start_immediately: bool = false) -> void:
+	progress_reset = true
+	var dir := DirAccess.open("user://")
+	if dir != null:
+		for fname in ["unhinged_progress.json", "unhinged_progress.json.bak", "unhinged_progress.json.tmp"]:
+			if dir.file_exists(fname): dir.remove(fname)
+	_boot_skip_menu = start_immediately
+	_boot_open_tutorial = start_immediately
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _toggle_pause_menu() -> void:
+	if in_main_menu or game_over or tutorial_open or level_choice_open: return
+	if hud_view.get("keybinds_open"):
+		hud_view.call("close_keybinds")
+		return
+	if hud_view.get("reset_open"):
+		hud_view.call("close_reset_confirm")
+		return
+	if pause_open:
+		_close_pause_menu()
+	else:
+		_cancel_fishing()
+		pause_open = true
+		get_tree().paused = true
+		_push_hud_info()
+		hud_view.call("show_pause_menu")
+
+func _close_pause_menu() -> void:
+	pause_open = false
+	hud_view.call("close_pause_menu")
+	if not in_main_menu and not game_over and not tutorial_open and not level_choice_open and menu_open.is_empty():
+		get_tree().paused = false
+
+func _on_manual_save_requested() -> void:
+	_save_progress()
+	_close_pause_menu()
+	toast("GAME SAVED!", 2.0)
+
+func _toggle_keybinds() -> void:
+	if hud_view.get("keybinds_open"):
+		hud_view.call("close_keybinds", true)
+	else:
+		hud_view.call("show_keybinds")
+		get_tree().paused = true
+
+func _on_keybinds_closed() -> void:
+	if not in_main_menu and not pause_open and not game_over and not tutorial_open and not level_choice_open and menu_open.is_empty():
+		get_tree().paused = false
+
+func _return_to_main_menu() -> void:
+	if game_over:
+		_save_progress(true)
+	else:
+		_save_progress()
+	_boot_skip_menu = false
+	_boot_open_tutorial = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _respawn_after_death() -> void:
+	if not game_over or death_restart_delay > 0.0: return
+	_save_progress(true)
+	_boot_skip_menu = true
+	_boot_open_tutorial = false
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
 func _unhandled_input(event: InputEvent) -> void:
+	# Always handle Game Over respawn BEFORE checking get_tree().paused!
+	if game_over:
+		var is_space_or_enter: bool = event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
+		if is_space_or_enter or (event.is_action_pressed("dash") and not event.is_echo()) or (event.is_action_pressed("ui_accept") and not event.is_echo()):
+			if death_restart_delay <= 0.0:
+				_respawn_after_death()
+			get_viewport().set_input_as_handled()
+		return
+	if hud_view.get("reset_open"):
+		if event.is_action_pressed("ui_cancel") and not event.is_echo():
+			hud_view.call("close_reset_confirm")
+			get_viewport().set_input_as_handled()
+		return
+	if hud_view.get("keybinds_open"):
+		if (event.is_action_pressed("ui_cancel") or event.is_action_pressed("keybinds")) and not event.is_echo():
+			_toggle_keybinds()
+			get_viewport().set_input_as_handled()
+		return
+	if in_main_menu:
+		if event.is_action_pressed("keybinds") and not event.is_echo():
+			_toggle_keybinds()
+			get_viewport().set_input_as_handled()
+		return
+	if pause_open:
+		if event.is_action_pressed("ui_cancel") and not event.is_echo():
+			_close_pause_menu()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("keybinds") and not event.is_echo():
+			_toggle_keybinds()
+			get_viewport().set_input_as_handled()
+		return
 	if not menu_open.is_empty() and event.is_action_pressed("ui_cancel"):
 		close_menu()
 		get_viewport().set_input_as_handled()
 		return
 	if get_tree().paused: return
+	if event.is_action_pressed("keybinds") and not event.is_echo():
+		_toggle_keybinds()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
 		if not fishing.is_empty() and mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
@@ -1726,6 +1925,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			journal_page = 0
 			hud_view.call("set_journal", 0, {})
 			return
+		_toggle_pause_menu()
+		get_viewport().set_input_as_handled()
+		return
 	if building.get("build_mode"):
 		if event.is_action_pressed("switch_weapon"): building.call("cycle", 1)
 		if event.is_action_pressed("reload"): building.call("rotate_selection")
@@ -1737,21 +1939,29 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("cycle_seed") and not event.is_echo():
 		_cycle_seed()
 	if event.is_action_pressed("journal") and not event.is_echo():
+		inventory_open = false
+		map_open = false
+		hud_view.call("set_inventory_open", false, inventory)
+		hud_view.call("set_map_open", false)
 		journal_page = (journal_page + 1) % 4
 		hud_view.call("set_journal", journal_page, services.call("journal_data"))
 	if event.is_action_pressed("inventory") and not event.is_echo():
+		map_open = false
+		journal_page = 0
+		hud_view.call("set_map_open", false)
+		hud_view.call("set_journal", 0, {})
 		inventory_open = not inventory_open
 		hud_view.call("set_inventory_open", inventory_open, inventory)
 	if event.is_action_pressed("map") and not event.is_echo():
+		inventory_open = false
+		journal_page = 0
+		hud_view.call("set_inventory_open", false, inventory)
+		hud_view.call("set_journal", 0, {})
 		map_open = not map_open
 		hud_view.call("set_map_data", _map_data())
 		hud_view.call("set_map_open", map_open)
 	if event.is_action_pressed("eat") and not event.is_echo():
 		open_food_menu()
-	if game_over and event.is_action_pressed("dash"):
-		get_tree().paused = false
-		_save_progress(true)
-		get_tree().reload_current_scene()
 
 func _map_data() -> Dictionary:
 	var discovered: Dictionary = progression.get("discovered")
@@ -1777,8 +1987,8 @@ func _on_tutorial_closed() -> void:
 	_save_progress()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(player):
-		_save_progress()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(player) and not in_main_menu and not progress_reset:
+		_save_progress(game_over)
 
 # ---------------------------------------------------------------------------
 # Persistence
@@ -1858,25 +2068,28 @@ func build_save_state(after_death: bool = false) -> Dictionary:
 	}
 
 func _save_progress(after_death: bool = false) -> void:
-	if loading or not is_instance_valid(player) or not is_instance_valid(player.weapons): return
+	if loading or progress_reset or not is_instance_valid(player) or not is_instance_valid(player.weapons): return
 	var json := JSON.stringify(build_save_state(after_death))
 	# Write to a temporary file first, keep the previous save as a backup, then swap in.
 	var temp_path := SAVE_PATH + ".tmp"
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
-		file = FileAccess.open(ProjectSettings.globalize_path("res://unhinged_progress.json"), FileAccess.WRITE)
-		if file:
-			file.store_string(json)
-			file.close()
 		return
 	file.store_string(json)
 	file.close()
 	var dir := DirAccess.open("user://")
 	if dir == null: return
 	if dir.file_exists("unhinged_progress.json"):
-		dir.remove("unhinged_progress.json.bak")
+		if dir.file_exists("unhinged_progress.json.bak"):
+			dir.remove("unhinged_progress.json.bak")
 		dir.rename("unhinged_progress.json", "unhinged_progress.json.bak")
-	dir.rename("unhinged_progress.json.tmp", "unhinged_progress.json")
+	var err := dir.rename("unhinged_progress.json.tmp", "unhinged_progress.json")
+	if err != OK:
+		# Fallback direct write if atomic rename fails on a platform filesystem.
+		var direct := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		if direct:
+			direct.store_string(json)
+			direct.close()
 
 func _read_save(path: String) -> Variant:
 	if not FileAccess.file_exists(path): return null
@@ -1890,7 +2103,6 @@ func _read_save(path: String) -> Variant:
 func _load_progress() -> void:
 	var loaded_state: Variant = _read_save(SAVE_PATH)
 	if loaded_state == null: loaded_state = _read_save(SAVE_PATH + ".bak")
-	if loaded_state == null: loaded_state = _read_save("res://unhinged_progress.json")
 	if loaded_state == null:
 		_plan_night()
 		_roll_weather()
@@ -1987,7 +2199,9 @@ func apply_save_state(state: Dictionary) -> void:
 			for i in mini(destination.size(), saved_array.size()):
 				destination[i] = bool(saved_array[i]) if pair[1] in ["unlocked","blueprints"] else int(saved_array[i])
 			controller.set(pair[1],destination)
-	controller.set("weapon_index",clampi(int(state.get("weapon_index",0)),0,controller.weapons.size()-1))
+	var saved_idx := clampi(int(state.get("weapon_index",0)),0,controller.weapons.size()-1)
+	if not bool(controller.unlocked[saved_idx]): saved_idx = 0
+	controller.set("weapon_index", saved_idx)
 	controller.set("fire_rate_factor",float(state.get("fire_rate_factor",1.0)))
 	controller.call("_notify")
 	var saved_chests: Array = state.get("chests", [])
@@ -2004,6 +2218,7 @@ func apply_save_state(state: Dictionary) -> void:
 	var saved_crops: Array = state.get("crops", [])
 	if version >= 2:
 		for crop in crop_root.get_children():
+			crop.remove_from_group("crops")
 			crop_root.remove_child(crop)
 			crop.queue_free()
 		building.set("cells", {})

@@ -10,6 +10,7 @@ func _initialize() -> void:
 func _process(_d: float) -> bool:
 	frames += 1
 	if frames == 5:
+		if game.in_main_menu: game.call("_on_play_requested")
 		if game.tutorial_open: game.call("_on_tutorial_closed")
 		game.hud_view.call("_close_tutorial")
 	if frames == 30:

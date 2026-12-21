@@ -11,6 +11,7 @@ window/size/viewport_height=540
 window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"
@@ -58,3 +59,4 @@ build_mode={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":
 craft_menu={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":67)]}
 journal={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":74)]}
 cycle_seed={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":84)]}
+keybinds={"deadzone": 0.2, "events": [Object(InputEventKey,"physical_keycode":75)]}

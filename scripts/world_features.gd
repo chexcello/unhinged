@@ -33,7 +33,7 @@ func _ready() -> void:
 		ruin_walls.append(Rect2(at - size * 0.5, size))
 	for rect in ruin_walls: _box(rect.size, rect.get_center())
 	# Abandoned cabin, old watchtower, mine shaft frame.
-	_box(Vector2(120, 70), Biomes.poi_world("abandoned_cabin") + Vector2(0, -20))
+	_box(Vector2(120, 70), Biomes.poi_world("abandoned_cabin") + Vector2(0, -15))
 	_box(Vector2(60, 50), Biomes.poi_world("watchtower") + Vector2(0, -10))
 	_box(Vector2(110, 40), Biomes.poi_world("old_mine") + Vector2(0, -40))
 	queue_redraw()

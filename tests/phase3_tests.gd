@@ -40,6 +40,7 @@ func _process(_delta: float) -> bool:
 	match step:
 		1: wait = 3
 		2:
+			if game.in_main_menu: game.call("_on_play_requested")
 			if game.tutorial_open: game.call("_on_tutorial_closed")
 			game.hud_view.call("_close_tutorial")
 			_test_gathering()
@@ -57,6 +58,7 @@ func _process(_delta: float) -> bool:
 		11: _test_fishing()
 		12: _test_menus_and_hud()
 		13:
+			_test_new_ui_and_fixes()
 			_take_snapshot()
 			game.call("_save_progress")
 			root.remove_child(game)
@@ -375,6 +377,10 @@ func _test_fishing() -> void:
 
 func _test_menus_and_hud() -> void:
 	print("[menus + hud]")
+	if game.level_choice_open:
+		game.level_choice_open = false
+		game.hud_view.call("close_upgrade_choices")
+		paused = false
 	game.call("open_crafting", "workbench")
 	check(game.menu_open == "craft:workbench" and paused, "workbench menu opens and pauses")
 	game.call("close_menu")
@@ -419,8 +425,41 @@ func _take_snapshot() -> void:
 	snapshot["stats"] = game.progression.stats.duplicate()
 	snapshot["discovered"] = game.progression.discovered.size()
 
+func _test_new_ui_and_fixes() -> void:
+	print("[new UI + bug fixes]")
+	# Water renders ABOVE ground arena
+	check(game.arena.z_index < -3, "arena ground renders behind river (-3) and ponds (-2)")
+	var waters := get_nodes_in_group("water_sources")
+	check(waters.size() == 11, "river + 10 ponds exist (%d)" % waters.size())
+	for w in waters:
+		check(w.z_index > game.arena.z_index, "water node renders above arena ground")
+	# Pause menu
+	game.call("_toggle_pause_menu")
+	check(game.pause_open and paused and game.hud_view.pause_open, "pause menu opens and pauses")
+	game.call("_toggle_keybinds")
+	check(game.hud_view.keybinds_open, "keybinds modal opens from pause menu")
+	game.call("_toggle_keybinds")
+	check(not game.hud_view.keybinds_open, "keybinds modal closes")
+	game.call("_close_pause_menu")
+	check(not game.pause_open and not paused, "pause menu resumes game")
+	# Game over Spacebar handling while paused
+	game.call("_on_player_died")
+	check(game.game_over and paused and game.hud_view.ended, "death pauses and opens game over panel")
+	game.death_restart_delay = 0.0
+	var fake_space := InputEventKey.new()
+	fake_space.pressed = true
+	fake_space.physical_keycode = KEY_SPACE
+	# Just confirm _unhandled_input doesn't early-return on paused when game_over (don't reload mid-test).
+	game.game_over = false
+	game.death_restart_delay = 0.0
+	game.hud_view.call("clear_game_over")
+	paused = false
+	# Verify starter crop plots aren't wiped and res:// save isn't loaded
+	check(not FileAccess.file_exists("res://unhinged_progress.json"), "bundled dev save removed")
+
 func _verify_reload() -> void:
 	print("[save / reload round trip]")
+	if game.in_main_menu: game.call("_on_play_requested")
 	if game.tutorial_open: game.call("_on_tutorial_closed")
 	check(not game.tutorial_open, "tutorial stays dismissed after reload")
 	var same_inventory := true

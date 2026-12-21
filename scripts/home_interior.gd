@@ -4,13 +4,19 @@ var cooking_time := 0.0
 var cooking_duration := 1.0
 var cooking_clock := 0.0
 var home_level := 1
+var upgrade_stations: Array[Node] = []
 
 func set_home_level(level: int) -> void:
 	home_level = level
-	if home_level >= 2: _add_station(&"home_chest", Vector2(-150, 150), "PANTRY CHEST")
+	for node in upgrade_stations:
+		if is_instance_valid(node):
+			node.remove_from_group("stations")
+			node.queue_free()
+	upgrade_stations.clear()
+	if home_level >= 2: upgrade_stations.append(_add_station(&"home_chest", Vector2(-150, 150), "PANTRY CHEST"))
 	if home_level >= 3:
-		_add_station(&"forge", Vector2(110, 150), "HOME FURNACE")
-		_add_station(&"anvil", Vector2(-40, 200), "HOME ANVIL")
+		upgrade_stations.append(_add_station(&"forge", Vector2(110, 150), "HOME FURNACE"))
+		upgrade_stations.append(_add_station(&"anvil", Vector2(-40, 200), "HOME ANVIL"))
 	queue_redraw()
 
 func _ready() -> void:
@@ -46,7 +52,7 @@ func _process(delta: float) -> void:
 	cooking_clock += delta
 	queue_redraw()
 
-func _add_station(kind: StringName, at: Vector2, title: String) -> void:
+func _add_station(kind: StringName, at: Vector2, title: String) -> Area2D:
 	var station := Area2D.new()
 	station.position = at
 	station.set_meta("kind", kind)
@@ -55,6 +61,7 @@ func _add_station(kind: StringName, at: Vector2, title: String) -> void:
 	station.collision_layer = 0
 	station.collision_mask = 0
 	add_child(station)
+	return station
 
 func _draw() -> void:
 	draw_rect(Rect2(-390,-270,780,540),Color("392d3a"))
