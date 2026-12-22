@@ -28,6 +28,7 @@ const ServicesScript := preload("res://scripts/village_services.gd")
 const BossScript := preload("res://scripts/boss.gd")
 const WispScript := preload("res://scripts/wisp.gd")
 const WorldDepthScript := preload("res://scripts/world_depth.gd")
+const ResourceNodeScript := preload("res://scripts/resource_node.gd")
 
 const DAY_SECONDS := 240.0
 const NIGHT_SECONDS := 150.0
@@ -400,8 +401,32 @@ func _start_night() -> void:
 	day_clock = 0.0
 	night_wave = 0
 	night_waves_total = mini(6, 2 + day_count / 3)
-	_begin_wave()
 	match night_kind:
+		"quiet": night_waves_total = 0
+		"starfall", "prowler": night_waves_total = 1
+	if night_kind != "quiet": _begin_wave()
+	match night_kind:
+		"quiet":
+			_update_hud("A QUIET NIGHT - NOTHING HUNTS. THE FISH ARE RESTLESS")
+			message_timer = 4.0
+		"starfall":
+			for i in 6:
+				var shard := Node2D.new()
+				shard.set_script(ResourceNodeScript)
+				shard.call("configure", "star_shard")
+				shard.global_position = _random_open_point(player.global_position, 260.0, 820.0)
+				shard.add_to_group("night_temporary")
+				add_child(shard)
+			_update_hud("STARFALL! CRYSTAL SHARDS LANDED NEARBY - GONE BY DAWN")
+			message_timer = 4.0
+		"prowler":
+			var prowler := spawn_enemy_type("stalker", _random_open_point(player.global_position, 700.0, 1000.0), true)
+			if prowler != null:
+				prowler.call("make_elite")
+				prowler.set_meta("prowler", true)
+				prowler.add_to_group("night_temporary")
+			_update_hud("SOMETHING BIG IS HUNTING TONIGHT - IT PAYS IN MOONSTONE")
+			message_timer = 4.0
 		"boss":
 			var boss_id := _tonights_boss()
 			if not boss_id.is_empty():
@@ -425,6 +450,9 @@ func _night_description() -> String:
 		"boss": return "%s RISES TONIGHT" % BossScript.NAMES.get(_tonights_boss(), "SOMETHING")
 		"blood": return "BLOOD MOON - ELITES AND DOUBLE LOOT"
 		"wisp": return "WISP NIGHT - CATCH LANTERN WISPS FOR MOONSTONE"
+		"quiet": return "A QUIET NIGHT - NO WAVES, RARE FISH BITE"
+		"starfall": return "STARFALL - CRYSTALS FALL, ONE WAVE"
+		"prowler": return "A PROWLER HUNTS - ONE WAVE AND A BIG ELITE"
 	return "SURVIVE %d WAVES - A MOONLIT CACHE APPEARED" % night_waves_total
 
 func _tonights_boss() -> String:
@@ -436,19 +464,44 @@ func _tonights_boss() -> String:
 func forecast_night(day: int) -> String:
 	var saved := day_count
 	day_count = day
-	var kind := "normal"
-	if not _tonights_boss().is_empty(): kind = "boss: " + str(BossScript.NAMES.get(_tonights_boss(), "boss"))
-	elif day % 6 == 0: kind = "blood moon"
-	elif day > 1 and (day * 7919) % 4 == 1: kind = "lantern wisps"
-	else: kind = "quiet"
+	var boss_name := str(BossScript.NAMES.get(_tonights_boss(), "boss"))
 	day_count = saved
-	return kind
+	var kind := _night_kind_for(day)
+	match kind:
+		"boss": return "boss: " + boss_name
+		"blood": return "blood moon"
+		"wisp": return "lantern wisps"
+		"quiet": return "peaceful"
+		"starfall": return "starfall"
+		"prowler": return "prowler"
+	return "waves"
+
+func _world_seed() -> int:
+	return int(world_depth.get("world_seed")) if is_instance_valid(world_depth) else 0
+
+## Each world rolls its own sequence of nights; a stranger world rolls stranger nights.
+func _night_kind_for(day: int) -> String:
+	var saved := day_count
+	day_count = day
+	var boss := _tonights_boss()
+	day_count = saved
+	if not boss.is_empty(): return "boss"
+	if day % 6 == 0: return "blood"
+	if day <= 1: return "normal"
+	var level := int(world_depth.call("factor_level")) if is_instance_valid(world_depth) else 1
+	var weights := {"normal": 5.0, "quiet": maxf(0.6, 2.4 - 0.35 * level), "wisp": 1.6, "starfall": 0.3 + 0.35 * level, "prowler": 0.2 + 0.4 * level}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _world_seed() * 7 + day * 7919 + 101
+	var total := 0.0
+	for k in weights: total += float(weights[k])
+	var pick := rng.randf_range(0.0, total)
+	for k in weights:
+		pick -= float(weights[k])
+		if pick <= 0.0: return str(k)
+	return "normal"
 
 func _plan_night() -> void:
-	if not _tonights_boss().is_empty(): night_kind = "boss"
-	elif day_count % 6 == 0: night_kind = "blood"
-	elif day_count > 1 and (day_count * 7919) % 4 == 1: night_kind = "wisp"
-	else: night_kind = "normal"
+	night_kind = _night_kind_for(day_count)
 
 func _spawn_night_enemy() -> void:
 	var type_name := _pick_enemy_type()
@@ -580,6 +633,8 @@ func _dawn() -> void:
 		if enemy.is_in_group("bosses"): boss_fled = true
 		if not enemy.get("territory") or enemy.is_in_group("bosses"): enemy.queue_free()
 	for wisp in get_tree().get_nodes_in_group("wisps"): wisp.queue_free()
+	for temp in get_tree().get_nodes_in_group("night_temporary"): temp.queue_free()
+	var was_quiet := night_kind == "quiet"
 	if is_instance_valid(night_cache):
 		night_cache.queue_free()
 		night_cache = null
@@ -602,6 +657,10 @@ func _dawn() -> void:
 	_roll_weather()
 	_regenerate_world()
 	_advance_crops()
+	if was_quiet:
+		for crop in get_tree().get_nodes_in_group("crops"):
+			if bool(crop.get("planted")): crop.set("watered", true)
+		toast("THE QUIET NIGHT LEFT DEW ON YOUR FIELDS - CROPS WATERED", 3.0)
 	for i in WILDLIFE_SPECS.size(): _spawn_animal(i)
 	if is_instance_valid(world_depth):
 		world_depth.call("on_new_day", day_count)
@@ -626,7 +685,7 @@ func _season_for(day: int) -> int:
 
 func _roll_weather() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = day_count * 92821 + 17
+	rng.seed = day_count * 92821 + 17 + _world_seed() * 31
 	var roll := rng.randf()
 	if _season() == 3: weather = "snow" if roll < 0.35 else "clear"
 	else: weather = "rain" if roll < (0.3 if _season() == 0 else 0.18) else "clear"
@@ -1256,7 +1315,7 @@ func _start_fishing(spot: Vector2, water: Node) -> void:
 func _roll_fish() -> String:
 	var biome := Biomes.biome_at(fishing.spot)
 	var roll := randf()
-	var koi := 0.03 + (0.06 if is_night else 0.0) + (0.02 if int(tools.rod) >= 2 else 0.0)
+	var koi := 0.03 + (0.06 if is_night else 0.0) + (0.1 if is_night and night_kind == "quiet" else 0.0) + (0.02 if int(tools.rod) >= 2 else 0.0)
 	if roll < koi: return "golden_koi"
 	if biome == "caves": return "cave_eel" if randf() < 0.75 else "fish"
 	if biome == "gloomfen": return "cave_eel" if randf() < 0.3 else "fish"
@@ -1672,6 +1731,11 @@ func _on_enemy_died(reward: int, world_position: Vector2, enemy: Node = null) ->
 	var type_name := str(enemy.get("enemy_type")) if is_instance_valid(enemy) else "melee"
 	var elite := bool(enemy.get("elite")) if is_instance_valid(enemy) else false
 	var blood := night_kind == "blood" and is_night
+	if is_instance_valid(enemy) and enemy.has_meta("prowler"):
+		add_inventory("moonstone", 1, false)
+		add_inventory("coins", 40, false)
+		toast("THE PROWLER FALLS - +1 MOONSTONE, +40 COINS", 3.0)
+		if is_instance_valid(world_depth): world_depth.call("change_factor", -3.0, "THE HUNTER IS GONE")
 	progression.call("record_kill", type_name, elite)
 	spawn_burst(world_position, Color("e897ff"), 6)
 	effects.call("spawn_ring", world_position, Color("e897ff"), 26.0, 0.22)

@@ -17,6 +17,7 @@ const SPECS := {
 	"crate": {"hp": 3, "tool": "axe", "tier": 0, "regrow": 3, "solid": "crate", "drops": {"wood": [1, 2], "scrap": [1, 2]}, "extra": {"coins": 0.4}, "stat": "crates_smashed"},
 	"bush": {"hp": 2, "tool": "hand", "tier": 0, "regrow": 1, "solid": "", "drops": {"fiber": [1, 3]}, "extra": {"berries": 0.5, "seeds": 0.12}, "stat": "bushes_picked"},
 	"mushroom": {"hp": 1, "tool": "hand", "tier": 0, "regrow": 1, "solid": "", "drops": {"mushroom": [1, 2]}, "extra": {}, "stat": "bushes_picked"},
+	"star_shard": {"hp": 2, "tool": "hand", "tier": 0, "regrow": 99, "solid": "", "drops": {"crystals": [1, 1]}, "extra": {"moonstone": 0.12}, "stat": "ores_mined"},
 	"glowcap": {"hp": 1, "tool": "hand", "tier": 0, "regrow": 2, "solid": "", "drops": {"glowcap": [1, 1]}, "extra": {"mushroom": 0.5}, "stat": "bushes_picked"},
 }
 const ORE_COLORS := {"coal": Color("2c2935"), "copper": Color("e9935a"), "iron": Color("d6cfc7"), "gold": Color("ffd96b"), "crystal": Color("8df4ff"), "moonstone": Color("c9d4ff"), "relic": Color("e7cf7a")}
@@ -66,6 +67,7 @@ func _ready() -> void:
 	body.add_child(shape_node)
 
 func _process(delta: float) -> void:
+	if resource_kind == "star_shard": queue_redraw()
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta)
 		queue_redraw()
@@ -135,6 +137,7 @@ func _draw() -> void:
 		"bush": _draw_bush()
 		"mushroom", "glowcap": _draw_mushroom()
 		"crate": _draw_crate()
+		"star_shard": _draw_star_shard()
 		_: _draw_rock()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if health < max_health and not broken:
@@ -303,3 +306,14 @@ func _draw_crate() -> void:
 
 func _texture_seed(salt: int) -> int:
 	return abs(int(position.x * 17.0 + position.y * 31.0)) + salt
+
+func _draw_star_shard() -> void:
+	if broken: return
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.006 + global_position.x)
+	draw_rect(Rect2(-10, 8, 20, 5), Color("172b30", 0.5))
+	draw_rect(Rect2(-3, -16, 6, 24), Color("2a2344"))
+	draw_rect(Rect2(-8, -8, 16, 8), Color("2a2344"))
+	draw_rect(Rect2(-2, -15, 4, 22), Color("8df4ff"))
+	draw_rect(Rect2(-7, -7, 14, 6), Color("8df4ff"))
+	draw_rect(Rect2(-1, -13, 2, 6), Color("ffffff"))
+	draw_rect(Rect2(-14, -22, 28, 34), Color(0.55, 0.95, 1.0, 0.10 + 0.12 * pulse))
