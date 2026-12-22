@@ -4,7 +4,7 @@ const ResourceNodeScript := preload("res://scripts/resource_node.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 
 const TILE := 32
-const WORLD_SIZE := Vector2i(4096, 3072)
+const WORLD_SIZE := Vector2i(7168, 5376)
 const WORLD_SCALE := Vector2(4096.0 / 2880.0, 3072.0 / 1920.0)
 const TREASURE_SITES := [
 	Vector2(360, 320), Vector2(2520, 340), Vector2(360, 1580), Vector2(2520, 1580),
@@ -21,8 +21,13 @@ const BIOME_MIX := {
 	"caves": [["stone", 3], ["iron", 3], ["gold", 2], ["glowcap", 2], ["coal", 2], ["moonstone", 1]],
 	"ruins": [["crate", 4], ["relic", 3], ["stone", 3], ["bush", 2]],
 	"gloomfen": [["deadtree", 5], ["bush", 3], ["mushroom", 3], ["stone", 1]],
+	"desert": [["stone", 4], ["gold", 2], ["crystal", 2], ["deadtree", 3], ["bush", 1]],
+	"highlands": [["stone", 5], ["iron", 3], ["gold", 2], ["crystal", 1]],
+	"frostlands": [["stone", 3], ["iron", 2], ["moonstone", 2], ["mushroom", 2], ["bush", 1]],
+	"mushroom_wilds": [["mushroom", 4], ["glowcap", 4], ["deadtree", 2], ["crystal", 1]],
+	"unhinged_reach": [["relic", 3], ["crystal", 3], ["crate", 2], ["deadtree", 1]],
 }
-const BIOME_FILL := {"grassland": 0.30, "forest": 0.58, "mines": 0.5, "caves": 0.5, "ruins": 0.42, "gloomfen": 0.42}
+const BIOME_FILL := {"grassland": 0.30, "forest": 0.58, "mines": 0.5, "caves": 0.5, "ruins": 0.42, "gloomfen": 0.42, "desert": 0.24, "highlands": 0.34, "frostlands": 0.28, "mushroom_wilds": 0.38, "unhinged_reach": 0.2}
 
 var obstacles: Array[Dictionary] = []
 var decoration_seed := 49173
@@ -86,7 +91,7 @@ func _draw() -> void:
 	for i in 480:
 		var flower := Vector2(rng.randi_range(70, WORLD_SIZE.x - 70), rng.randi_range(70, WORLD_SIZE.y - 70))
 		if _on_path(flower): continue
-		if Biomes.biome_at(flower) in ["caves", "mines", "gloomfen"]: continue
+		if Biomes.biome_at(flower) in ["caves", "mines", "gloomfen", "desert", "highlands", "frostlands", "unhinged_reach"]: continue
 		var color := Color("f280a3") if i % 3 == 0 else (Color("f5e28a") if i % 3 == 1 else Color("d9a5f4"))
 		draw_rect(Rect2(flower + Vector2(-3, 0), Vector2(7, 3)), color)
 		draw_rect(Rect2(flower + Vector2(0, -3), Vector2(3, 8)), color)
@@ -140,6 +145,12 @@ func _build_obstacles() -> void:
 	var mine: Vector2 = Biomes.poi("old_mine").at
 	for offset in [Vector2(-110, 40), Vector2(110, 40), Vector2(-60, 95), Vector2(70, 100)]:
 		obstacles.append({"position": (mine + offset) * WORLD_SCALE, "kind": "gold" if offset.x > 0 else "iron", "size": Vector2(50, 38), "collider_offset": Vector2.ZERO})
+	for poi_id in ["glass_dunes", "tumblepeak", "snowbell_lake", "bellcap_grove", "skyfall_spire"]:
+		var site: Vector2 = Biomes.poi(poi_id).at
+		var deposits := ["crystal", "gold"] if poi_id == "glass_dunes" else (["iron", "gold"] if poi_id == "tumblepeak" else (["moonstone", "glowcap"] if poi_id == "snowbell_lake" else (["glowcap", "mushroom"] if poi_id == "bellcap_grove" else ["relic", "crystal"])))
+		for i in deposits.size():
+			var angle := TAU * float(i) / float(deposits.size())
+			obstacles.append({"position": (site + Vector2.RIGHT.rotated(angle) * 92.0) * WORLD_SCALE, "kind": deposits[i], "size": Vector2(42, 34), "collider_offset": Vector2.ZERO})
 
 func _pick_kind(biome: String, roll: float, base_point: Vector2) -> String:
 	var mix: Array = BIOME_MIX.get(biome, BIOME_MIX.grassland)
@@ -207,6 +218,26 @@ func _draw_biome_detail(biome: String, x: int, y: int, hash_value: int) -> void:
 			if hash_value == 0: draw_rect(Rect2(x + 5, y + 8, 14, 6), Color("2e3f4a"))
 			elif hash_value == 3: draw_rect(Rect2(x + 20, y + 18, 3, 6), Color("5b6b45"))
 			elif hash_value == 6: draw_rect(Rect2(x + 9, y + 24, 4, 3), Color("8b6fa6", 0.6))
+		"desert":
+			if hash_value == 0: draw_rect(Rect2(x + 3, y + 8, 18, 3), Color("e2be79"))
+			elif hash_value == 4: draw_rect(Rect2(x + 18, y + 20, 7, 3), Color("9b714d"))
+			elif hash_value == 7: draw_rect(Rect2(x + 8, y + 25, 4, 2), Color("d9b675"))
+		"highlands":
+			if hash_value == 0: draw_rect(Rect2(x + 5, y + 4, 20, 4), Color("97929c"))
+			elif hash_value == 4: draw_rect(Rect2(x + 10, y + 17, 7, 9), Color("514e5b"))
+			elif hash_value == 8: draw_rect(Rect2(x + 22, y + 24, 5, 3), Color("b18c68"))
+		"frostlands":
+			if hash_value == 0: draw_rect(Rect2(x + 5, y + 5, 20, 3), Color("e0f0f3"))
+			elif hash_value == 4: draw_rect(Rect2(x + 11, y + 16, 9, 3), Color("7198ae"))
+			elif hash_value == 8: draw_rect(Rect2(x + 6, y + 25, 4, 3), Color("d4e4ea"))
+		"mushroom_wilds":
+			if hash_value == 0: draw_rect(Rect2(x + 7, y + 5, 7, 5), Color("d17bd2"))
+			elif hash_value == 4: draw_rect(Rect2(x + 20, y + 19, 5, 5), Color("86e1c4"))
+			elif hash_value == 8: draw_rect(Rect2(x + 4, y + 26, 10, 2), Color("b68b63"))
+		"unhinged_reach":
+			if hash_value == 0: draw_rect(Rect2(x + 5, y + 6, 5, 16), Color("a99be6"))
+			elif hash_value == 4: draw_rect(Rect2(x + 19, y + 14, 7, 7), Color("8df4ff"))
+			elif hash_value == 8: draw_rect(Rect2(x + 8, y + 26, 12, 2), Color("c594e5"))
 
 func _draw_surface_speckles(biome: String, x: int, y: int, path: bool, seed_value: int) -> void:
 	var mark_count := 1 + seed_value % 2
@@ -246,6 +277,21 @@ func _draw_surface_speckles(biome: String, x: int, y: int, path: bool, seed_valu
 			"gloomfen":
 				draw_rect(Rect2(px, py, width + 1, height + 1), Color("2d3f3d") if n % 2 == 0 else Color("596646"))
 				if n % 7 == 0: draw_rect(Rect2(px + 2, py, 2, 2), Color("9bd98a"))
+			"desert":
+				draw_rect(Rect2(px, py, width + 1, height), Color("b48552") if n % 2 == 0 else Color("dfbd7d"))
+				if n % 7 == 0: draw_rect(Rect2(px + 2, py, 2, 3), Color("edd28d"))
+			"highlands":
+				draw_rect(Rect2(px, py, width + 1, height), Color("514e5b") if n % 2 == 0 else Color("96919c"))
+				if n % 5 == 0: draw_rect(Rect2(px + 1, py + 1, 3, 2), Color("c18e62"))
+			"frostlands":
+				draw_rect(Rect2(px, py, width + 1, height), Color("7c9aaa") if n % 2 == 0 else Color("d1e2e8"))
+				if n % 4 == 0: draw_rect(Rect2(px + 2, py, 2, 2), Color("f1f8f8"))
+			"mushroom_wilds":
+				draw_rect(Rect2(px, py, width + 1, height), Color("4a3c55") if n % 2 == 0 else Color("936b8e"))
+				if n % 5 == 0: draw_rect(Rect2(px + 2, py + 1, 3, 3), Color("b5e3b2"))
+			"unhinged_reach":
+				draw_rect(Rect2(px, py, width + 1, height), Color("383253") if n % 2 == 0 else Color("78669d"))
+				if n % 3 == 0: draw_rect(Rect2(px + 2, py, 2, 3), Color("d0b4ff"))
 
 func _build_collisions() -> void:
 	var walls := get_node("Walls") as StaticBody2D

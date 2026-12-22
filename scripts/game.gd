@@ -33,7 +33,7 @@ const DAYS_PER_SEASON := 7
 const DUSK_WARNING := 0.8
 const COOKING_SECONDS := 1.65
 const CHEST_RESTOCK_DAWNS := 2
-const WORLD_SIZE := Vector2(4096, 3072)
+const WORLD_SIZE := Vector2(7168, 5376)
 const WORLD_SCALE := Vector2(4096.0 / 2880.0, 3072.0 / 1920.0)
 const SAVE_PATH := "user://unhinged_progress.json"
 const SAVE_VERSION := 5
@@ -88,7 +88,9 @@ const WILDLIFE_SPECS := [
 	{"kind":"deer", "at":Vector2(3300, 600)}, {"kind":"boar", "at":Vector2(900, 2100)}, {"kind":"deer", "at":Vector2(3600, 2100)},
 	{"kind":"chicken", "at":Vector2(2100, 2400)}, {"kind":"boar", "at":Vector2(3200, 2500)}, {"kind":"deer", "at":Vector2(600, 2600)},
 	{"kind":"fox", "at":Vector2(1180, 520)}, {"kind":"rabbit", "at":Vector2(1720, 640)},
-	{"kind":"moon_wisp", "at":Vector2(2700, 1680)},
+	{"kind":"moon_wisp", "at":Vector2(2700, 1680)}, {"kind":"storm_stag", "at":Vector2(4420, 760)},
+	{"kind":"glassback_tortoise", "at":Vector2(3300, 1020)}, {"kind":"frost_fox", "at":Vector2(1740, 2670)},
+	{"kind":"bellcap_bird", "at":Vector2(3330, 2540)},
 ]
 const BIOME_ENEMIES := {
 	"grassland": ["melee", "fast", "ranged", "slime", "explosive"],
@@ -97,6 +99,11 @@ const BIOME_ENEMIES := {
 	"caves": ["bat", "golem", "skeleton", "wraith", "warden"],
 	"ruins": ["skeleton", "summoner", "wraith", "heavy", "warden"],
 	"gloomfen": ["lurker", "slime", "bat", "explosive", "stalker"],
+	"desert": ["fast", "ember", "golem", "stalker"],
+	"highlands": ["golem", "warden", "ember", "bat"],
+	"frostlands": ["wraith", "hound", "skeleton", "slime"],
+	"mushroom_wilds": ["slime", "lurker", "stalker", "bat"],
+	"unhinged_reach": ["wraith", "warden", "summoner", "stalker"],
 }
 const MINI_LOOT := {
 	"rootmaw": {"elderwood": 4, "hide": 4, "coins": 80, "crystals": 1},
@@ -497,7 +504,7 @@ func _build_world_life() -> void:
 	add_child(actors_root)
 	outdoor_nodes.append(actors_root)
 	var zones: Array[Rect2] = [Rect2(home.position - Vector2(170, 110), Vector2(340, 240)), Rect2(village.position - Vector2(270, 210), Vector2(540, 400))]
-	for id in ["ruins_altar", "moonwell", "abandoned_cabin", "watchtower", "old_mine"]:
+	for id in ["ruins_altar", "moonwell", "abandoned_cabin", "watchtower", "old_mine", "glass_dunes", "tumblepeak", "snowbell_lake", "bellcap_grove", "skyfall_spire"]:
 		zones.append(Rect2(Biomes.poi_world(id) - Vector2(90, 110), Vector2(180, 200)))
 	building.call("setup", self, zones)
 	village.call("spawn_villagers", actors_root)
@@ -764,6 +771,10 @@ func _use_station(station: Node2D) -> void:
 			world_depth.call("open_merchant")
 		&"secret_mechanism":
 			world_depth.call("try_secret_puzzle", str(station.get_meta("secret_id", "")))
+		&"giant_chicken":
+			world_depth.call("interact_giant_chicken")
+		&"oddity_site":
+			world_depth.call("interact_oddity")
 		&"stove", &"cooker":
 			if cooker_built: open_crafting("kitchen")
 			else: toast("CRAFT A STONE COOKER AT THE WORKBENCH FIRST")
@@ -1363,6 +1374,7 @@ func discover(id: String) -> void:
 		return
 	discovered[id] = true
 	progression.call("add_stat", "discoveries")
+	if is_instance_valid(world_depth): world_depth.call("on_landmark_discovered", id)
 	hud_view.call("show_banner", "DISCOVERED", str(entry.name))
 	_save_progress()
 
@@ -1526,6 +1538,10 @@ func _update_treasure_prompt() -> void:
 			prompt = "CLICK OR E - REST UNTIL %s" % ("MORNING" if is_night else "DUSK")
 		elif kind == &"travelling_merchant":
 			prompt = "E - BROWSE THE WANDERING MERCHANT"
+		elif kind == &"giant_chicken":
+			prompt = "E - OFFER THE GIANT CHICKEN 3 BERRIES"
+		elif kind == &"oddity_site":
+			prompt = "E - INSPECT THE CROOKED MACHINE"
 		elif kind == &"secret_mechanism":
 			var secret_id := str(station.get_meta("secret_id", ""))
 			prompt = "E - INSPECT " + secret_id.replace("_", " ").to_upper()
@@ -1809,6 +1825,7 @@ func _push_hud_info() -> void:
 		"weather": weather, "biome": biome, "danger": danger, "countdown": countdown, "night_kind": night_kind,
 		"world_mode": world_mode, "character_id": character_id,
 		"buffs": buffs, "boss": boss_info, "seed": seed_label, "coins": count("coins"),
+		"unhinged": world_depth.call("factor_state") if is_instance_valid(world_depth) else {},
 		"build": building.get("build_mode"), "build_kind": str(building.get("selected_kind")), "build_rot": int(building.get("rotation_index")),
 		"build_list": building.call("placeable_kinds") if building.get("build_mode") else [],
 		"fishing": fishing.duplicate(), "in_home": in_home,
@@ -1865,6 +1882,8 @@ func _on_menu_selected(menu_id: String, row_id: String) -> void:
 		eat(row_id)
 		if ItemDB.sorted_ids(inventory).any(func(id: String) -> bool: return ItemDB.is_food(id)): open_food_menu()
 		else: close_menu()
+	elif menu_id.begins_with("world_event:"):
+		world_depth.call("handle_world_event", menu_id.substr("world_event:".length()), row_id)
 	else:
 		services.call("handle_menu", menu_id, row_id)
 

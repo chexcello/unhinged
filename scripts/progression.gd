@@ -5,8 +5,10 @@ extends Node
 signal achievement_unlocked(title: String, description: String)
 signal trial_completed(id: String, title: String, reward: Dictionary)
 
-const FOG_COLS := 64
-const FOG_ROWS := 48
+const FOG_COLS := 112
+const FOG_ROWS := 84
+const LEGACY_FOG_COLS := 64
+const LEGACY_FOG_ROWS := 48
 const ACHIEVEMENTS := [
 	{"id": "first_wood", "title": "TIMBER!", "desc": "Chop your first tree", "stat": "trees_chopped", "goal": 1},
 	{"id": "lumberjack", "title": "LUMBERJACK", "desc": "Chop 50 trees", "stat": "trees_chopped", "goal": 50},
@@ -188,7 +190,12 @@ func from_dict(data: Dictionary) -> void:
 	var fog := str(data.get("explored", ""))
 	if not fog.is_empty():
 		var raw := Marshalls.base64_to_raw(fog)
-		if raw.size() == FOG_COLS * FOG_ROWS: explored = raw
+		if raw.size() == FOG_COLS * FOG_ROWS:
+			explored = raw
+		elif raw.size() == LEGACY_FOG_COLS * LEGACY_FOG_ROWS:
+			for row in LEGACY_FOG_ROWS:
+				for col in LEGACY_FOG_COLS:
+					explored[row * FOG_COLS + col] = raw[row * LEGACY_FOG_COLS + col]
 	# JSON turns integers into floats; normalise the numeric dictionaries.
 	for key in stats.keys(): stats[key] = int(stats[key])
 	for key in friendship.keys(): friendship[key] = int(friendship[key])

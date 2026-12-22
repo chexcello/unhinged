@@ -87,6 +87,7 @@ const RECIPES := [
 	{"id": "gloom_bait", "station": "anvil", "out": "special:summon_gobblegloom", "qty": 1, "in": {"bog_moss": 5, "raw_meat": 3, "crystals": 1}, "unlock": "boss:gobblegloom"},
 	# --- Kitchen (home cooker / cooking pot) ---
 	{"id": "cook_meat", "station": "kitchen", "out": "cooked_meat", "qty": 1, "in": {"raw_meat": 1}, "unlock": ""},
+	{"id": "upside_down_omelette", "station": "kitchen", "out": "upside_down_omelette", "qty": 1, "in": {"odd_egg": 1, "mushroom": 1}, "unlock": "seen:odd_egg"},
 	{"id": "grilled_fish", "station": "kitchen", "out": "grilled_fish", "qty": 1, "in": {"fish": 1}, "unlock": ""},
 	{"id": "grilled_trout", "station": "kitchen", "out": "grilled_fish", "qty": 2, "in": {"trout": 1}, "unlock": "seen:trout"},
 	{"id": "veggie_stew", "station": "kitchen", "out": "veggie_stew", "qty": 1, "in": {"turnip": 1, "potato": 1}, "unlock": ""},

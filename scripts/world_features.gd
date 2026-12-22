@@ -48,6 +48,7 @@ func _add_secret_mechanisms() -> void:
 		"sunken_vault": Biomes.poi_world("sunken_vault"),
 		"witch_garden": Biomes.poi_world("witch_garden"),
 		"ranger_camp": Biomes.poi_world("ranger_camp"),
+		"skyfall_spire": Biomes.poi_world("skyfall_spire"),
 	}
 	for id in secrets.keys():
 		var station := Area2D.new()
@@ -83,6 +84,69 @@ func _draw() -> void:
 	_draw_moonwell(Biomes.poi_world("moonwell"))
 	for id in ["rootmaw_lair", "crag_lair", "bog_lair"]: _draw_lair(Biomes.poi_world(id), id)
 	_draw_secret_sites()
+	_draw_frontier_landmarks()
+
+func _draw_frontier_landmarks() -> void:
+	var dunes := Biomes.poi_world("glass_dunes")
+	for i in 7:
+		var x := float(i - 3) * 34.0
+		draw_colored_polygon(PackedVector2Array([
+			dunes + Vector2(x - 20, 20), dunes + Vector2(x - 2, -24 - float(i % 3) * 8.0),
+			dunes + Vector2(x + 5, 18)
+		]), Color("86e7d8") if i % 2 == 0 else Color("d8b66d"))
+	draw_rect(Rect2(dunes + Vector2(-118, 48), Vector2(236, 5)), Color("e6c982", 0.6))
+	draw_rect(Rect2(dunes + Vector2(-84, 62), Vector2(168, 4)), Color("f0d99d", 0.5))
+
+	var peak := Biomes.poi_world("tumblepeak")
+	for i in 5:
+		var x := float(i - 2) * 54.0
+		var height := 82.0 + float((i * 17) % 4) * 16.0
+		draw_colored_polygon(PackedVector2Array([
+			peak + Vector2(x - 48, 48), peak + Vector2(x, -height),
+			peak + Vector2(x + 54, 48)
+		]), Color("514e5b") if i % 2 == 0 else Color("686472"))
+		draw_colored_polygon(PackedVector2Array([
+			peak + Vector2(x - 14, -height + 28), peak + Vector2(x, -height),
+			peak + Vector2(x + 16, -height + 29)
+		]), Color("d9d4df"))
+	draw_rect(Rect2(peak + Vector2(-22, 20), Vector2(44, 30)), Color("8f6c52"))
+
+	var lake := Biomes.poi_world("snowbell_lake")
+	var lake_points := PackedVector2Array()
+	for i in 24:
+		var angle := TAU * float(i) / 24.0
+		lake_points.append(lake + Vector2(cos(angle) * 142.0, sin(angle) * 82.0))
+	draw_colored_polygon(lake_points, Color("dcebf0"))
+	var water_points := PackedVector2Array()
+	for i in 24:
+		var angle := TAU * float(i) / 24.0
+		water_points.append(lake + Vector2(cos(angle) * 112.0, sin(angle) * 57.0))
+	draw_colored_polygon(water_points, Color("7fb2c7"))
+	for i in 5:
+		draw_rect(Rect2(lake + Vector2(-66.0 + i * 31.0, -8.0 + float(i % 2) * 21.0), Vector2(18, 3)), Color("dffaff", 0.72))
+
+	var grove := Biomes.poi_world("bellcap_grove")
+	for i in 9:
+		var angle := TAU * float(i) / 9.0
+		var p := grove + Vector2(cos(angle) * (65.0 + float(i % 3) * 16.0), sin(angle) * 45.0)
+		var size := 18.0 + float(i % 3) * 5.0
+		draw_rect(Rect2(p + Vector2(-4, 0), Vector2(8, 24)), Color("d8c6ae"))
+		draw_rect(Rect2(p + Vector2(-size, -10), Vector2(size * 2.0, 15)), Color("412b49"))
+		draw_rect(Rect2(p + Vector2(-size + 3, -15), Vector2(size * 2.0 - 6, 12)), Color("dc83bd") if i % 2 == 0 else Color("7de0be"))
+		draw_rect(Rect2(p + Vector2(-size * 0.45, -12), Vector2(4, 4)), Color("fff0c1"))
+		draw_rect(Rect2(p + Vector2(size * 0.25, -8), Vector2(4, 4)), Color("fff0c1"))
+
+	var spire := Biomes.poi_world("skyfall_spire")
+	draw_colored_polygon(PackedVector2Array([
+		spire + Vector2(-80, 10), spire + Vector2(-36, -4), spire + Vector2(5, 7),
+		spire + Vector2(50, -8), spire + Vector2(88, 14), spire + Vector2(40, 35),
+		spire + Vector2(-30, 32)
+	]), Color("65568e"))
+	draw_colored_polygon(PackedVector2Array([
+		spire + Vector2(-34, -4), spire + Vector2(-12, 72), spire + Vector2(0, 104),
+		spire + Vector2(17, 64), spire + Vector2(39, 3)
+	]), Color("b9a2d8"))
+	draw_rect(Rect2(spire + Vector2(-10, 8), Vector2(20, 9)), Color("8df4ff", 0.8 + sin(time * 2.0) * 0.15))
 
 func set_atmosphere(season: int, weather_name: String) -> void:
 	season_index = clampi(season, 0, 3)
@@ -124,7 +188,7 @@ func _draw_ambient_foliage() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1904 + season_index * 101
 	for i in 72:
-		var p := Vector2(rng.randf_range(120.0, 3976.0), rng.randf_range(100.0, 2972.0))
+		var p := Vector2(rng.randf_range(120.0, Biomes.WORLD_SIZE.x - 120.0), rng.randf_range(100.0, Biomes.WORLD_SIZE.y - 100.0))
 		if p.distance_to(Biomes.poi_world("village")) < 260.0: continue
 		var biome := Biomes.biome_at(p)
 		if biome not in ["forest", "grassland", "ruins", "gloomfen"]: continue

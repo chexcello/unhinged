@@ -2,6 +2,7 @@ extends RefCounted
 ## Deterministic biome layout and named points of interest. Coordinates in POIS are in the
 ## original 2880x1920 "base" space used by the rest of the project and scaled by WORLD_SCALE.
 
+const WORLD_SIZE := Vector2(7168, 5376)
 const WORLD_SCALE := Vector2(4096.0 / 2880.0, 3072.0 / 1920.0)
 const CAVE_RECT := Rect2(2520, 770, 340, 460)
 
@@ -12,9 +13,14 @@ const NAMES := {
 	"caves": "HOLLOW CAVES",
 	"ruins": "SUNKEN RUINS",
 	"gloomfen": "GLOOMFEN",
+	"desert": "COPPERGLASS DUNES",
+	"highlands": "TUMBLEPEAK RIDGE",
+	"frostlands": "SLEEPING SNOWFIELDS",
+	"mushroom_wilds": "BELL-CAP THICKET",
+	"unhinged_reach": "THE WRONG-SIDE",
 }
 ## Danger 0 = peaceful by day, 2+ = monsters roam even in daylight.
-const DANGER := {"grassland": 0, "forest": 0, "mines": 1, "caves": 2, "ruins": 2, "gloomfen": 3}
+const DANGER := {"grassland": 0, "forest": 0, "mines": 1, "caves": 2, "ruins": 2, "gloomfen": 3, "desert": 1, "highlands": 2, "frostlands": 1, "mushroom_wilds": 2, "unhinged_reach": 3}
 const GROUND := {
 	"grassland": [Color("4e984a"), Color("478b47")],
 	"forest": [Color("397644"), Color("31683d")],
@@ -22,10 +28,17 @@ const GROUND := {
 	"caves": [Color("46435b"), Color("39374e")],
 	"ruins": [Color("76845e"), Color("667452")],
 	"gloomfen": [Color("46564b"), Color("3c4a43")],
+	"desert": [Color("c49a59"), Color("b8874e")],
+	"highlands": [Color("77727c"), Color("625e6b")],
+	"frostlands": [Color("9fb8c7"), Color("89a6b8")],
+	"mushroom_wilds": [Color("68516d"), Color("57465f")],
+	"unhinged_reach": [Color("554a7d"), Color("433c69")],
 }
 const MAP_COLORS := {
 	"grassland": Color("4e984a"), "forest": Color("34703f"), "mines": Color("84735f"),
 	"caves": Color("46435b"), "ruins": Color("76845e"), "gloomfen": Color("46564b"),
+	"desert": Color("c49a59"), "highlands": Color("77727c"), "frostlands": Color("9fb8c7"),
+	"mushroom_wilds": Color("68516d"), "unhinged_reach": Color("554a7d"),
 }
 
 const POIS := [
@@ -46,6 +59,11 @@ const POIS := [
 	{"id": "sunken_vault", "name": "SUNKEN VAULT", "at": Vector2(2520, 2100), "radius": 100.0, "kind": "secret"},
 	{"id": "witch_garden", "name": "WITCH'S GARDEN", "at": Vector2(390, 520), "radius": 85.0, "kind": "secret"},
 	{"id": "ranger_camp", "name": "LOST RANGER CAMP", "at": Vector2(3260, 1360), "radius": 90.0, "kind": "secret"},
+	{"id": "glass_dunes", "name": "THE SINGING DUNES", "at": Vector2(3300, 830), "radius": 145.0, "kind": "rare"},
+	{"id": "tumblepeak", "name": "TUMBLEPEAK LOOKOUT", "at": Vector2(4380, 520), "radius": 160.0, "kind": "structure"},
+	{"id": "snowbell_lake", "name": "SNOWBELL LAKE", "at": Vector2(1710, 2520), "radius": 170.0, "kind": "lake"},
+	{"id": "bellcap_grove", "name": "THE BELL-CAP GROVE", "at": Vector2(3320, 2480), "radius": 150.0, "kind": "rare"},
+	{"id": "skyfall_spire", "name": "UPSIDE-DOWN SPIRE", "at": Vector2(4390, 2570), "radius": 120.0, "kind": "secret"},
 ]
 
 static func river_y(x: float) -> float:
@@ -53,6 +71,12 @@ static func river_y(x: float) -> float:
 
 static func biome_at_base(p: Vector2) -> String:
 	var wob := sin(p.y / 97.0) * 34.0 + cos(p.x / 83.0) * 28.0
+	if p.y >= 1920.0:
+		if p.x >= 3900.0: return "unhinged_reach"
+		if p.x >= 2880.0: return "mushroom_wilds"
+		return "frostlands"
+	if p.x >= 3900.0: return "highlands"
+	if p.x >= 2880.0: return "desert"
 	if CAVE_RECT.has_point(p): return "caves"
 	if p.x < 820.0 + wob and p.y > 1330.0 - wob * 0.6: return "gloomfen"
 	if p.x < 780.0 + wob: return "forest"

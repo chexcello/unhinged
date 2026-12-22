@@ -58,6 +58,8 @@ const ITEMS := {
 	"bait": {"name": "WORM BAIT", "cat": "misc", "price": 1, "color": Color("d58a8a")},
 	# Food
 	"raw_meat": {"name": "RAW MEAT", "cat": "food", "price": 3, "color": Color("ff986f")},
+	"odd_egg": {"name": "ODD EGG", "cat": "food", "price": 12, "color": Color("b8e4a0"), "heal": 1},
+	"upside_down_omelette": {"name": "UPSIDE-DOWN OMELETTE", "cat": "food", "price": 32, "color": Color("b8d779"), "heal": 3, "buffs": ["gather"], "time": 120.0},
 	"cooked_meat": {"name": "COOKED MEAT", "cat": "food", "price": 6, "color": Color("c46a42"), "heal": 2},
 	"grilled_fish": {"name": "GRILLED FISH", "cat": "food", "price": 9, "color": Color("e8b06f"), "heal": 2, "buffs": ["regen"], "time": 45.0},
 	"veggie_stew": {"name": "VEGGIE STEW", "cat": "food", "price": 16, "color": Color("d7b45a"), "heal": 2, "buffs": ["regen"], "time": 90.0},

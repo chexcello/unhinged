@@ -5,10 +5,15 @@ var game: Node
 var active_event: Dictionary = {}
 var event_timer := 0.0
 var event_cooldown := 0
+var event_history: Array[String] = []
+var world_seed := 0
+var unhinged_factor := 0.0
+var factor_revealed := false
 var settlement_level := 1
 var discovered_secrets: Dictionary = {}
 var world_flags: Dictionary = {}
 var merchant_station: Area2D
+var oddity_station: Area2D
 var event_content_nodes: Array[Node] = []
 const AnimalScene := preload("res://scenes/animal.tscn")
 const ResourceScript := preload("res://scripts/resource_node.gd")
@@ -16,8 +21,35 @@ const Biomes := preload("res://scripts/biomes.gd")
 
 func setup(owner_game: Node) -> void:
 	game = owner_game
+	if world_seed == 0:
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		world_seed = rng.randi()
 	if is_instance_valid(game):
 		_refresh_event_station()
+
+func factor_level() -> int:
+	return clampi(1 + int(floor(unhinged_factor / 20.0)), 1, 5)
+
+func factor_label() -> String:
+	return ["NORMAL-ISH", "UNUSUAL", "CHAOTIC", "ABSURD", "COMPLETELY UNHINGED"][factor_level() - 1]
+
+func factor_state() -> Dictionary:
+	return {"value": roundi(unhinged_factor), "level": factor_level(), "label": factor_label(), "revealed": factor_revealed}
+
+func change_factor(amount: float, source: String, announce: bool = true) -> void:
+	var before := factor_level()
+	unhinged_factor = clampf(unhinged_factor + amount, 0.0, 100.0)
+	if unhinged_factor >= 20.0: factor_revealed = true
+	if announce and factor_level() != before and is_instance_valid(game):
+		var hud: Node = game.get("hud_view")
+		if is_instance_valid(hud):
+			hud.call("show_banner", "THE WORLD SHIFTS", "%s - %s" % [factor_label(), source.to_upper()])
+		game.call("_save_progress")
+
+func on_landmark_discovered(id: String) -> void:
+	var amount := 8.0 if str(Biomes.poi(id).get("kind", "")) == "secret" else 2.0
+	change_factor(amount, "A PLACE REMEMBERS YOU")
 
 func is_event_active(id: String) -> bool:
 	return str(active_event.get("id", "")) == id
@@ -33,6 +65,10 @@ func to_dict() -> Dictionary:
 		"active_event": active_event,
 		"event_timer": event_timer,
 		"event_cooldown": event_cooldown,
+		"event_history": event_history,
+		"world_seed": world_seed,
+		"unhinged_factor": unhinged_factor,
+		"factor_revealed": factor_revealed,
 		"settlement_level": settlement_level,
 		"discovered_secrets": discovered_secrets,
 		"world_flags": world_flags,
@@ -42,6 +78,14 @@ func from_dict(data: Dictionary) -> void:
 	active_event = (data.get("active_event", {}) as Dictionary).duplicate(true)
 	event_timer = maxf(0.0, float(data.get("event_timer", 0.0)))
 	event_cooldown = maxi(0, int(data.get("event_cooldown", 0)))
+	world_seed = int(data.get("world_seed", world_seed))
+	unhinged_factor = clampf(float(data.get("unhinged_factor", 0.0)), 0.0, 100.0)
+	factor_revealed = bool(data.get("factor_revealed", unhinged_factor >= 20.0))
+	event_history.clear()
+	var saved_history: Variant = data.get("event_history", [])
+	if saved_history is Array:
+		for id in saved_history:
+			if id is String: event_history.append(id)
 	settlement_level = clampi(int(data.get("settlement_level", 1)), 1, 4)
 	discovered_secrets = (data.get("discovered_secrets", {}) as Dictionary).duplicate(true)
 	world_flags = (data.get("world_flags", {}) as Dictionary).duplicate(true)
@@ -54,23 +98,47 @@ func from_dict(data: Dictionary) -> void:
 
 func on_new_day(day: int) -> void:
 	event_cooldown = maxi(0, event_cooldown - 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + day * 31337
+	change_factor(-rng.randf_range(0.5, 1.8), "A QUIETER DAY", false)
 	if active_event.is_empty() and event_cooldown == 0:
 		roll_event(day)
 	update_settlement()
 
 func roll_event(day: int) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = day * 104729 + 73
-	var roll := rng.randi_range(0, 5)
+	var factor := factor_level()
+	var player: Node = game.get("player") if is_instance_valid(game) else null
+	var origin: Vector2 = player.global_position if is_instance_valid(player) else Biomes.poi_world("home")
+	var biome := Biomes.biome_at(origin)
+	var weather := str(game.get("weather")) if is_instance_valid(game) else "clear"
+	var is_night := bool(game.get("is_night")) if is_instance_valid(game) else false
+	rng.seed = world_seed + day * 104729 + event_history.size() * 15485863 + int(unhinged_factor * 97.0)
 	var events: Array[Dictionary] = [
-		{"id": "merchant", "name": "MERCHANT CARAVAN", "detail": "THE WEST ROAD OPENS - THE WANDERING MERCHANT ARRIVES", "duration": 240.0, "reward": "coins"},
-		{"id": "celebration", "name": "BRAMBLEWICK FEAST", "detail": "SETTLEMENT BOND STRONG - FRIENDSHIP GAINS ARE DOUBLED", "duration": 240.0, "reward": "friendship"},
-		{"id": "resource", "name": "STARFALL CACHE", "detail": "A CRYSTAL DEPOSIT GLEAMS BENEATH THE OLD WATCHTOWER", "duration": 180.0, "reward": "crystals"},
-		{"id": "wildlife", "name": "RARE WILDLIFE", "detail": "MOON-HAWKS AND FOXES HAVE APPEARED ACROSS THE WILDS", "duration": 300.0, "reward": "hide"},
-		{"id": "invasion", "name": "SHADOW SWARM", "detail": "THE EASTERN TREE LINE IS MOVING - PREPARE THE WALLS", "duration": 210.0, "reward": "combat"},
-		{"id": "meteor", "name": "METEOR GARDEN", "detail": "A CELESTIAL CRATER AWAKENS ELDERWOOD AND RELIC SHARDS", "duration": 260.0, "reward": "elderwood"},
+		{"id": "merchant", "name": "MERCHANT CARAVAN", "detail": "THE WEST ROAD OPENS - THE WANDERING MERCHANT ARRIVES", "duration": 240.0, "reward": "coins", "weight": 4.0},
+		{"id": "celebration", "name": "BRAMBLEWICK FEAST", "detail": "SETTLEMENT BOND STRONG - FRIENDSHIP GAINS ARE DOUBLED", "duration": 240.0, "reward": "friendship", "weight": 4.0},
+		{"id": "resource", "name": "STARFALL CACHE", "detail": "A CRYSTAL DEPOSIT GLEAMS BENEATH THE OLD WATCHTOWER", "duration": 180.0, "reward": "crystals", "weight": 3.0},
+		{"id": "wildlife", "name": "RARE WILDLIFE", "detail": "UNUSUAL TRACKS CROSS THE %s" % Biomes.biome_name(biome), "duration": 300.0, "reward": "hide", "weight": 3.0},
+		{"id": "invasion", "name": "SHADOW SWARM", "detail": "THE EASTERN TREE LINE IS MOVING - PREPARE THE WALLS", "duration": 210.0, "reward": "combat", "weight": 2.0},
+		{"id": "meteor", "name": "METEOR GARDEN", "detail": "A CELESTIAL CRATER AWAKENS ELDERWOOD AND RELIC SHARDS", "duration": 260.0, "reward": "elderwood", "weight": 2.0},
 	]
-	active_event = events[roll].duplicate(true)
+	if day >= 2 and factor >= 2:
+		events.append({"id": "giant_chicken", "name": "THE BIG PECK", "detail": "SOMETHING HUGE IS PECKING AROUND THE %s" % Biomes.biome_name(biome), "duration": 220.0, "reward": "", "weight": 0.7 + float(factor - 1) * 0.45})
+	if factor >= 3 and (weather == "rain" or is_night or biome in ["mushroom_wilds", "unhinged_reach"]):
+		events.append({"id": "odd_machine", "name": "THE CROOKED MACHINE", "detail": "A MACHINE HUMS AT AN IMPOSSIBLE ANGLE - IT IS WAITING FOR A CHOICE", "duration": 180.0, "reward": "", "weight": 0.3 + float(factor - 2) * 0.5})
+	events = events.filter(func(event: Dictionary) -> bool: return str(event.id) not in event_history.slice(-3))
+	var total_weight := 0.0
+	for event in events: total_weight += float(event.weight)
+	var pick := rng.randf_range(0.0, total_weight)
+	var selected: Dictionary = events.back()
+	for event in events:
+		pick -= float(event.weight)
+		if pick <= 0.0:
+			selected = event
+			break
+	active_event = selected.duplicate(true)
+	event_history.append(str(active_event.id))
+	while event_history.size() > 8: event_history.pop_front()
 	event_timer = float(active_event.duration)
 	event_cooldown = 3
 	_prepare_event_content()
@@ -79,13 +147,14 @@ func roll_event(day: int) -> void:
 		if is_instance_valid(hud): hud.call("show_banner", str(active_event.name), str(active_event.detail))
 		game.call("toast", str(active_event.detail), 4.0)
 		if str(active_event.id) == "invasion" and game.has_method("spawn_enemy_type"):
-			var player: Node = game.get("player")
-			if is_instance_valid(player):
+			var invasion_player: Node = game.get("player")
+			if is_instance_valid(invasion_player):
 				for i in 5:
 					var angle := TAU * float(i) / 5.0
-					game.call("spawn_enemy_type", "stalker", player.global_position + Vector2.RIGHT.rotated(angle) * 420.0, true)
+					game.call("spawn_enemy_type", "stalker", invasion_player.global_position + Vector2.RIGHT.rotated(angle) * 420.0, true)
 		_spawn_event_content()
 	_refresh_event_station()
+	if is_instance_valid(game): game.call("_save_progress")
 
 func _process(delta: float) -> void:
 	if active_event.is_empty(): return
@@ -97,23 +166,39 @@ func _refresh_event_station() -> void:
 	if is_instance_valid(merchant_station):
 		merchant_station.queue_free()
 		merchant_station = null
-	if active_event.is_empty() or str(active_event.get("id", "")) != "merchant" or not is_instance_valid(game):
+	if is_instance_valid(oddity_station):
+		oddity_station.queue_free()
+		oddity_station = null
+	if active_event.is_empty() or not is_instance_valid(game):
 		return
-	var village: Node2D = game.get("village") as Node2D
-	if not is_instance_valid(village): return
-	merchant_station = Area2D.new()
-	merchant_station.name = "TravellingMerchant"
-	merchant_station.position = village.global_position + Vector2(0, 210)
-	merchant_station.set_meta("kind", &"travelling_merchant")
-	merchant_station.set_meta("title", "WANDERING MERCHANT")
-	merchant_station.add_to_group("stations")
-	merchant_station.collision_layer = 0
-	merchant_station.collision_mask = 0
-	game.add_child(merchant_station)
+	if str(active_event.get("id", "")) == "merchant":
+		var village: Node2D = game.get("village") as Node2D
+		if not is_instance_valid(village): return
+		merchant_station = Area2D.new()
+		merchant_station.name = "TravellingMerchant"
+		merchant_station.position = village.global_position + Vector2(0, 210)
+		merchant_station.set_meta("kind", &"travelling_merchant")
+		merchant_station.set_meta("title", "WANDERING MERCHANT")
+		merchant_station.add_to_group("stations")
+		merchant_station.collision_layer = 0
+		merchant_station.collision_mask = 0
+		game.add_child(merchant_station)
+	elif str(active_event.get("id", "")) == "odd_machine" and not bool(active_event.get("resolved", false)):
+		var site: Array = active_event.get("site_position", [])
+		if site.size() < 2: return
+		oddity_station = Area2D.new()
+		oddity_station.name = "CrookedMachine"
+		oddity_station.global_position = Vector2(float(site[0]), float(site[1]))
+		oddity_station.set_meta("kind", &"oddity_site")
+		oddity_station.set_meta("title", "CROOKED MACHINE")
+		oddity_station.add_to_group("stations")
+		oddity_station.collision_layer = 0
+		oddity_station.collision_mask = 0
+		game.add_child(oddity_station)
 
 func _spawn_event_content() -> void:
 	_clear_event_content()
-	if not is_instance_valid(game) or active_event.is_empty(): return
+	if not is_instance_valid(game) or active_event.is_empty() or bool(active_event.get("resolved", false)): return
 	if not active_event.has("content"):
 		_prepare_event_content()
 	var actor_root: Node = game.get("actors_root")
@@ -127,7 +212,7 @@ func _spawn_event_content() -> void:
 		var at := Vector2(float(saved_position[0]), float(saved_position[1]))
 		var node: Node2D
 		match str(entry.get("kind", "")):
-			"fox", "rabbit":
+			"fox", "rabbit", "giant_chicken":
 				node = AnimalScene.instantiate() as Node2D
 				node.call("configure", str(entry.kind))
 				if is_instance_valid(actor_root): actor_root.add_child(node)
@@ -146,12 +231,18 @@ func _prepare_event_content() -> void:
 	if not is_instance_valid(game) or active_event.is_empty(): return
 	var content: Array = []
 	var player: Node = game.get("player")
-	var origin: Vector2 = player.global_position if is_instance_valid(player) else Vector2(2048, 1536)
+	var origin: Vector2 = player.global_position if is_instance_valid(player) else Biomes.poi_world("home")
+	if bool(game.get("in_home")):
+		var outside_position: Vector2 = game.get("outside_position")
+		if outside_position != Vector2.ZERO: origin = outside_position
+	var rng := RandomNumberGenerator.new()
+	var day := int(game.get("day_count")) if is_instance_valid(game) else 1
+	rng.seed = world_seed + day * 65537 + int(unhinged_factor * 193.0)
 	match str(active_event.get("id", "")):
 		"wildlife":
 			for i in 4:
 				var angle := TAU * float(i) / 4.0
-				var at: Vector2 = (origin + Vector2.RIGHT.rotated(angle) * randf_range(260.0, 520.0)).clamp(Vector2(120, 120), Vector2(3976, 2952))
+				var at: Vector2 = (origin + Vector2.RIGHT.rotated(angle) * rng.randf_range(260.0, 520.0)).clamp(Vector2(120, 120), Biomes.WORLD_SIZE - Vector2(120, 120))
 				content.append({"kind": "fox" if i % 2 == 0 else "rabbit", "position": [at.x, at.y]})
 		"resource":
 			for i in 3:
@@ -159,8 +250,14 @@ func _prepare_event_content() -> void:
 				content.append({"kind": "crystal", "position": [at.x, at.y]})
 		"meteor":
 			for i in 3:
-				var at: Vector2 = Biomes.poi_world("ancient_grove") + Vector2((i - 1) * 42.0, randf_range(-20.0, 20.0))
+				var at: Vector2 = Biomes.poi_world("ancient_grove") + Vector2((i - 1) * 42.0, rng.randf_range(-20.0, 20.0))
 				content.append({"kind": "elderwood", "position": [at.x, at.y]})
+		"giant_chicken":
+			var at := (origin + Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU)) * rng.randf_range(180.0, 300.0)).clamp(Vector2(120, 120), Biomes.WORLD_SIZE - Vector2(120, 120))
+			content.append({"kind": "giant_chicken", "position": [at.x, at.y]})
+		"odd_machine":
+			var at := (origin + Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU)) * 220.0).clamp(Vector2(120, 120), Biomes.WORLD_SIZE - Vector2(120, 120))
+			active_event["site_position"] = [at.x, at.y]
 	active_event["content"] = content
 
 func _clear_event_content() -> void:
@@ -181,6 +278,66 @@ func open_merchant() -> void:
 	]
 	game.call("open_menu", "merchant", "WANDERING MERCHANT", "TRAVELER'S STOCK - ONLY HERE DURING THE CARAVAN", rows, "CLICK TO BUY")
 
+func interact_giant_chicken() -> void:
+	if not is_event_active("giant_chicken") or bool(active_event.get("resolved", false)):
+		game.call("toast", "THE CHICKEN IS BUSY BEING ENORMOUS")
+		return
+	var rows: Array[Dictionary] = [
+		{"id": "feed_chicken", "name": "OFFER 3 BERRIES", "tag": "ODD EGGS", "detail": "A PATIENT OFFER - MAYBE IT LIKES YOU", "ready": int(game.call("count", "berries")) >= 3},
+		{"id": "watch_chicken", "name": "WATCH IT PECK", "tag": "NO COST", "detail": "SEE WHAT IT IS LOOKING FOR", "ready": not bool(active_event.get("watched", false))},
+		{"id": "close", "name": "GIVE IT SPACE", "tag": "", "detail": "", "ready": true},
+	]
+	game.call("open_menu", "world_event:giant_chicken", "THE BIG PECK", "IT IS THE SIZE OF A SHED AND VERY FOCUSED ON ONE TINY BERRY.", rows, "CHOOSE")
+
+func interact_oddity() -> void:
+	if not is_event_active("odd_machine") or bool(active_event.get("resolved", false)):
+		game.call("toast", "THE MACHINE IS QUIET")
+		return
+	var rows: Array[Dictionary] = [
+		{"id": "stabilize", "name": "STABILIZE IT", "tag": "2 CRYSTALS", "detail": "REDUCE WORLD STRANGENESS; THE MACHINE MAY LEAVE A GIFT", "ready": int(game.call("count", "crystals")) >= 2},
+		{"id": "overcharge", "name": "OVERCHARGE IT", "tag": "RISKY", "detail": "RAISE WORLD STRANGENESS AND DRAW OUT WHAT IS LISTENING", "ready": true},
+		{"id": "close", "name": "LEAVE IT ALONE", "tag": "", "detail": "", "ready": true},
+	]
+	game.call("open_menu", "world_event:odd_machine", "THE CROOKED MACHINE", "ITS SHADOW POINTS UP. THE HUM CHANGES WHEN YOU LOOK AWAY.", rows, "CHOOSE")
+
+func handle_world_event(event_id: String, row_id: String) -> void:
+	if row_id == "watch_chicken":
+		if not is_event_active("giant_chicken") or bool(active_event.get("watched", false)): return
+		active_event["watched"] = true
+		change_factor(2.0, "CURIOSITY ATTRACTS CURIOSITY")
+		game.call("toast", "IT PECKS A LITTLE CIRCLE INTO THE DIRT")
+		game.call("close_menu")
+		return
+	if event_id == "giant_chicken" and row_id == "feed_chicken":
+		if not game.call("remove_inventory", "berries", 3):
+			game.call("toast", "IT NEEDS THREE BERRIES")
+			return
+		game.call("add_inventory", "odd_egg", 2, false)
+		active_event["resolved"] = true
+		change_factor(-8.0, "A KIND OFFER SETTLES THE AIR")
+		game.call("toast", "THE GIANT CHICKEN LEAVES TWO ODD EGGS")
+	elif event_id == "odd_machine" and row_id == "stabilize":
+		if not game.call("remove_inventory", "crystals", 2):
+			game.call("toast", "THE MACHINE NEEDS TWO CRYSTALS")
+			return
+		game.call("add_inventory", "moonstone", 1, false)
+		active_event["resolved"] = true
+		change_factor(-20.0, "THE MACHINE FALLS QUIET")
+	elif event_id == "odd_machine" and row_id == "overcharge":
+		active_event["resolved"] = true
+		change_factor(16.0, "THE MACHINE ANSWERS BACK")
+		var site: Array = active_event.get("site_position", [])
+		var event_player: Node2D = game.get("player") as Node2D
+		var at: Vector2 = Vector2(float(site[0]), float(site[1])) if site.size() >= 2 else event_player.global_position
+		for i in 3:
+			game.call("spawn_enemy_type", "wraith", at + Vector2.RIGHT.rotated(TAU * float(i) / 3.0) * 112.0, true)
+		game.call("toast", "THREE SHADOWS STEP OUT OF THE WRONG ANGLE")
+	else:
+		return
+	game.call("close_menu")
+	_finish_event()
+	game.call("_save_progress")
+
 func handle_merchant(row_id: String) -> void:
 	var catalog := {
 		"merchant:moonstone": ["moonstone", 1, 70],
@@ -198,6 +355,7 @@ func handle_merchant(row_id: String) -> void:
 	open_merchant()
 
 func _finish_event() -> void:
+	var finished_id := str(active_event.get("id", ""))
 	var reward := str(active_event.get("reward", ""))
 	match reward:
 		"coins": game.call("add_inventory", "coins", 35, false)
@@ -216,6 +374,11 @@ func _finish_event() -> void:
 			if is_instance_valid(progression):
 				for id in ["bertha", "grizzle", "vex", "reel", "pip"]:
 					progression.call("add_friendship", id, 1)
+	match finished_id:
+		"celebration": change_factor(-4.0, "THE VILLAGE FINDS ITS RHYTHM")
+		"meteor": change_factor(6.0, "SOMETHING FELL THROUGH")
+		"invasion": change_factor(3.0, "THE WILDS TAKE NOTICE")
+		"wildlife": change_factor(2.0, "A NEW TRACK CROSSES THE OLD ONES")
 	if is_instance_valid(game):
 		game.call("toast", "WORLD EVENT ENDED: " + str(active_event.get("name", "EVENT")), 3.0)
 	active_event.clear()
@@ -244,15 +407,17 @@ func update_settlement() -> void:
 
 func on_secret_discovered(id: String) -> void:
 	if discovered_secrets.has(id): return
-	var valid_secrets := ["forgotten_observatory", "sunken_vault", "witch_garden", "ranger_camp"]
+	var valid_secrets := ["forgotten_observatory", "sunken_vault", "witch_garden", "ranger_camp", "skyfall_spire"]
 	if id not in valid_secrets: return
 	discovered_secrets[id] = true
 	world_flags["secret_" + id] = true
+	change_factor(10.0, "A SECRET CHANGES THE WORLD")
 	var rewards := {
 		"forgotten_observatory": {"crystals": 2, "moonstone": 1, "coins": 75},
 		"sunken_vault": {"relic_shard": 3, "gold_bar": 1, "coins": 100},
 		"witch_garden": {"glow_seeds": 2, "glowcap": 3, "coins": 50},
 		"ranger_camp": {"elderwood": 3, "hide": 4, "coins": 60},
+		"skyfall_spire": {"moonstone": 2, "relic_shard": 2, "coins": 120},
 	}
 	var reward: Dictionary = rewards.get(id, {"coins": 25})
 	if not is_instance_valid(game): return
@@ -278,6 +443,7 @@ func try_secret_puzzle(id: String) -> void:
 		"sunken_vault": {"cost": {"relic_shard": 3}, "hint": "THE SUNKEN SEAL DEMANDS 3 RELIC SHARDS"},
 		"witch_garden": {"cost": {"glowcap": 3}, "hint": "THE GARDEN MUST BE FED 3 GLOWCAPS"},
 		"ranger_camp": {"cost": {"elderwood": 2, "hide": 1}, "hint": "THE LOST CACHE NEEDS 2 ELDERWOOD AND 1 HIDE"},
+		"skyfall_spire": {"cost": {"moonstone": 2, "relic_shard": 2}, "hint": "THE UPSIDE-DOWN SEAL NEEDS 2 MOONSTONE AND 2 RELIC SHARDS"},
 	}
 	if not puzzles.has(id):
 		game.call("toast", "NOTHING ANSWERS")

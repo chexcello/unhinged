@@ -1,8 +1,10 @@
 extends Control
 
 const PixelFrameScript := preload("res://scripts/pixel_frame.gd")
-const WORLD_SIZE := Vector2(4096,3072)
+const WORLD_SIZE := Vector2(7168,5376)
 const WORLD_SCALE := Vector2(4096.0/2880.0,3072.0/1920.0)
+const FOG_COLS := 112
+const FOG_ROWS := 84
 const UI_INK := Color("10151d")
 const UI_PANEL := Color("1a2530")
 const UI_SURFACE := Color("263542")
@@ -34,7 +36,7 @@ signal world_setup_selected(mode: String, character_id: String)
 
 const ItemDB := preload("res://scripts/item_db.gd")
 const Biomes := preload("res://scripts/biomes.gd")
-const BIOME_COLORS := {"grassland": Color("4f8a4a"), "forest": Color("2f5f3c"), "mines": Color("7a6a5a"), "caves": Color("3b3550"), "ruins": Color("8a8070"), "gloomfen": Color("44523e")}
+const BIOME_COLORS := {"grassland": Color("4f8a4a"), "forest": Color("2f5f3c"), "mines": Color("7a6a5a"), "caves": Color("3b3550"), "ruins": Color("8a8070"), "gloomfen": Color("44523e"), "desert": Color("c49a59"), "highlands": Color("77727c"), "frostlands": Color("9fb8c7"), "mushroom_wilds": Color("68516d"), "unhinged_reach": Color("554a7d")}
 const BUFF_LABELS := {"speed": ["SPEED", Color("8be9ad")], "regen": ["REGEN", Color("ff8fb0")], "combat": ["POWER", Color("ffb45d")], "gather": ["GATHER", Color("e7d278")]}
 const MAP_PONDS := [
 	{"at": Vector2(560, 1180), "r": Vector2(150, 92)},
@@ -159,7 +161,7 @@ func _update_hud_button_visibility() -> void:
 	hud_keys_btn.visible = not blocked
 	var countdown := int(world_info.get("countdown", -1))
 	var show_warn := countdown >= 0 and not bool(world_info.get("in_home", false))
-	var btn_y := 118.0 if show_warn else 88.0
+	var btn_y := 138.0 if show_warn else 108.0
 	hud_pause_btn.position.y = btn_y
 	hud_keys_btn.position.y = btn_y
 
@@ -1503,41 +1505,42 @@ func _draw_inventory() -> void:
 
 func _ensure_biome_grid() -> void:
 	if not biome_grid.is_empty(): return
-	for r in 48:
-		for c in 64:
-			biome_grid.append(Biomes.biome_at(Vector2((c + 0.5) / 64.0 * WORLD_SIZE.x, (r + 0.5) / 48.0 * WORLD_SIZE.y)))
+	for r in FOG_ROWS:
+		for c in FOG_COLS:
+			biome_grid.append(Biomes.biome_at(Vector2((c + 0.5) / float(FOG_COLS) * WORLD_SIZE.x, (r + 0.5) / float(FOG_ROWS) * WORLD_SIZE.y)))
 
 func _draw_map() -> void:
 	_ensure_biome_grid()
-	var panel := Rect2(150,28,660,484)
+	var panel := Rect2(112,28,736,484)
 	_draw_pixel_panel(panel, UI_PANEL, UI_MINT)
-	_draw_fit("GREENHOLLOW   /   REGION MAP",Vector2(170,56),400,10,UI_MINT)
+	_draw_fit("GREENHOLLOW   /   THE FRONTIERS",Vector2(132,56),430,10,UI_MINT)
 	var explored: PackedByteArray = map_data.get("explored", PackedByteArray())
 	var ratio := 0.0
 	if explored.size() > 0: ratio = float(explored.count(1)) / float(explored.size())
-	_draw_fit("EXPLORED %d%%" % int(ratio * 100.0),Vector2(560,56),230,12,Color("c4b8dc"),HORIZONTAL_ALIGNMENT_RIGHT)
-	var map_rect := Rect2(170,68,620,400)
+	_draw_fit("EXPLORED %d%%" % int(ratio * 100.0),Vector2(610,56),214,12,Color("c4b8dc"),HORIZONTAL_ALIGNMENT_RIGHT)
+	var map_rect := Rect2(132,68,696,400)
 	draw_rect(map_rect,UI_INK)
-	var cw := map_rect.size.x / 64.0
-	var ch := map_rect.size.y / 48.0
-	for r in 48:
-		for c in 64:
-			var index := r * 64 + c
+	var cw := map_rect.size.x / float(FOG_COLS)
+	var ch := map_rect.size.y / float(FOG_ROWS)
+	for r in FOG_ROWS:
+		for c in FOG_COLS:
+			var index := r * FOG_COLS + c
 			var seen := explored.size() == 0 or explored[index] == 1
 			if not seen: continue
 			draw_rect(Rect2(map_rect.position + Vector2(c * cw, r * ch), Vector2(cw + 0.6, ch + 0.6)), BIOME_COLORS.get(biome_grid[index], Color("4f8a4a")))
-	for x in range(0, 620, 4):
-		var world_x := float(x) / 620.0 * WORLD_SIZE.x
+	var river_map_width := int(2710.0 * WORLD_SCALE.x / WORLD_SIZE.x * map_rect.size.x)
+	for x in range(0, river_map_width, 4):
+		var world_x := float(x) / map_rect.size.x * WORLD_SIZE.x
 		var ry := Biomes.river_y(world_x / WORLD_SCALE.x) * WORLD_SCALE.y
 		var at := _map_point(Vector2(world_x, ry), map_rect)
-		var c := int(world_x / WORLD_SIZE.x * 64.0)
-		var r := clampi(int(ry / WORLD_SIZE.y * 48.0), 0, 47)
-		if explored.size() == 0 or explored[r * 64 + c] == 1: draw_rect(Rect2(at - Vector2(0, 2), Vector2(4, 5)), Color("2e86b2"))
+		var c := clampi(int(world_x / WORLD_SIZE.x * FOG_COLS), 0, FOG_COLS - 1)
+		var r := clampi(int(ry / WORLD_SIZE.y * FOG_ROWS), 0, FOG_ROWS - 1)
+		if explored.size() == 0 or explored[r * FOG_COLS + c] == 1: draw_rect(Rect2(at - Vector2(0, 2), Vector2(4, 5)), Color("2e86b2"))
 	for pond in MAP_PONDS:
 		var wp: Vector2 = pond.at * WORLD_SCALE
-		var c := clampi(int(wp.x / WORLD_SIZE.x * 64.0), 0, 63)
-		var r := clampi(int(wp.y / WORLD_SIZE.y * 48.0), 0, 47)
-		if explored.size() > 0 and explored[r * 64 + c] == 0: continue
+		var c := clampi(int(wp.x / WORLD_SIZE.x * FOG_COLS), 0, FOG_COLS - 1)
+		var r := clampi(int(wp.y / WORLD_SIZE.y * FOG_ROWS), 0, FOG_ROWS - 1)
+		if explored.size() > 0 and explored[r * FOG_COLS + c] == 0: continue
 		var mp := _map_point(wp, map_rect)
 		var mr := Vector2(pond.r.x / 2880.0 * map_rect.size.x, pond.r.y / 1920.0 * map_rect.size.y)
 		var pts := PackedVector2Array()
@@ -1583,7 +1586,7 @@ func _draw_map() -> void:
 	_pixel_frame(map_rect, UI_FRAME)
 	var legend := [["HOME", Color("ffcf72")], ["YOU", Color("fff4df")], ["CACHE", Color("e69cff")], ["LAIR", Color("ff6f6f")], ["PLACE", Color("ffe6a1")]]
 	for i in legend.size():
-		var lx := 176.0 + i * 124.0
+		var lx := 138.0 + i * 138.0
 		draw_rect(Rect2(lx, 480, 9, 9), legend[i][1])
 		_draw_fit(str(legend[i][0]), Vector2(lx + 14, 491), 104, 12, Color("e7e0f3"))
 
@@ -1592,7 +1595,7 @@ func _map_point(world: Vector2, rect: Rect2) -> Vector2:
 
 func _draw_world_panel() -> void:
 	if world_info.is_empty(): return
-	var panel := Rect2(720, 12, 228, 68)
+	var panel := Rect2(720, 12, 228, 88)
 	var night := bool(world_info.get("night", false))
 	_draw_pixel_panel(panel, UI_PANEL, Color("b0667a") if world_info.get("night_kind", "") == "blood" and night else UI_FRAME)
 	var season := str(world_info.get("season", "")).to_upper().substr(0, 3)
@@ -1610,11 +1613,18 @@ func _draw_world_panel() -> void:
 	var biome := str(world_info.get("biome", ""))
 	var colors := [UI_MINT, Color("e4d59d"), Color("ffb45d"), Color("ff6f8f")]
 	_draw_box_text(biome.to_upper() + ("" if danger < 2 else (" !" if danger == 2 else " !!")), Rect2(728, 52, 212, 20), 9, colors[clampi(danger, 0, 3)])
+	var factor: Dictionary = world_info.get("unhinged", {})
+	var factor_text := "WORLD FEELS NORMAL"
+	var factor_color := UI_MUTED
+	if bool(factor.get("revealed", false)):
+		factor_text = "UNHINGED %d/5 - %s" % [int(factor.get("level", 1)), str(factor.get("label", "NORMAL-ISH"))]
+		factor_color = Color("ff9f91") if int(factor.get("level", 1)) >= 4 else Color("d7b4ff")
+	_draw_box_text(factor_text, Rect2(728, 70, 212, 18), 8, factor_color)
 	var countdown := int(world_info.get("countdown", -1))
 	if countdown >= 0 and not bool(world_info.get("in_home", false)):
-		var warn := Rect2(720, 84, 228, 24)
+		var warn := Rect2(720, 104, 228, 24)
 		_draw_pixel_panel(warn, Color("422b32"), Color("ff8a6f") if countdown % 2 == 0 else Color("b0667a"))
-		_draw_box_text("DUSK IN %02ds" % countdown, Rect2(728, 86, 212, 20), 9, Color("ffcf9a"))
+		_draw_box_text("DUSK IN %02ds" % countdown, Rect2(728, 106, 212, 20), 9, Color("ffcf9a"))
 
 func _draw_weather() -> void:
 	if world_info.is_empty() or bool(world_info.get("in_home", false)): return

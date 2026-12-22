@@ -33,7 +33,8 @@ func update_aim_and_fire(mouse_world: Vector2, delta: float) -> void:
 	if Input.is_action_just_pressed("switch_weapon"):
 		_select_next_unlocked()
 	for i in weapons.size():
-		if unlocked[i] and Input.is_action_just_pressed("weapon_%d" % (i + 1)):
+		var weapon_action := "weapon_%d" % (i + 1)
+		if unlocked[i] and InputMap.has_action(weapon_action) and Input.is_action_just_pressed(weapon_action):
 			_select_weapon(i)
 	if Input.is_action_just_pressed("reload"):
 		_start_reload()

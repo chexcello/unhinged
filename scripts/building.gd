@@ -6,7 +6,7 @@ const StructureScript := preload("res://scripts/structure.gd")
 const ItemDB := preload("res://scripts/item_db.gd")
 const CELL := 32
 const REACH := 260.0
-const WORLD_SIZE := Vector2(4096, 3072)
+const WORLD_SIZE := Vector2(7168, 5376)
 
 var game: Node
 var floors_root: Node2D

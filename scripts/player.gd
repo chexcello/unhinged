@@ -92,8 +92,8 @@ func _ready() -> void:
 	var camera := $Camera2D as Camera2D
 	camera.limit_left = 0
 	camera.limit_top = 0
-	camera.limit_right = 4096
-	camera.limit_bottom = 3072
+	camera.limit_right = 7168
+	camera.limit_bottom = 5376
 	camera.make_current()
 
 func _physics_process(delta: float) -> void:
