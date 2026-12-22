@@ -114,6 +114,21 @@ func _run() -> void:
 	await process_frame
 	check(_event_nodes("shop_snail").size() == 1, "the snail shop survives save and reload")
 
+	# villagers react to what is happening and remember what you did
+	game.set("day_count", 20)
+	_start(depth, "snail_shop", 260.0)
+	check(str(depth.call("npc_reaction", "reel")).contains("SHELLBY"), "villagers talk about the event that is happening")
+	check(str(depth.call("npc_reaction", "reel")) == "", "a villager reacts only once per day")
+	depth.call("_clear_event_content")
+	depth.set("active_event", {})
+	check(str(depth.call("npc_reaction", "bertha")).contains("CHAMPION"), "Bertha remembers you won her chicken roundup")
+	game.set("day_count", 21)
+	check(str(depth.call("npc_reaction", "bertha")) != str("MY CHAMPION CHICKEN-CATCHER! YOU'LL ALWAYS GET THE BIG SLICE."), "a remembered moment is only brought up once")
+	var vex_line := str(depth.call("npc_reaction", "vex"))
+	check(vex_line.contains("CHOPPED"), "Vex remembers you chopped a walking tree")
+	game.get("services").call("_handle_npc", "mira", preload("res://scripts/npc_db.gd").npc("mira"), "chat")
+	check(int((depth.get("world_flags").get("reacted", {}) as Dictionary).get("mira", -1)) == 21, "chatting with a villager in game uses their reaction")
+
 	game.queue_free()
 	await process_frame
 	for fname in ["unhinged_progress.json", "unhinged_progress.json.bak", "unhinged_progress.json.tmp"]:

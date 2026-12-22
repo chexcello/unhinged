@@ -235,7 +235,8 @@ func _handle_npc(id: String, npc: Dictionary, row_id: String) -> void:
 				talked[id] = current_day
 				var amount := 2 if game.get("world_depth").call("is_event_active", "celebration") else 1
 				_p().call("add_friendship", id, amount)
-			open_npc(id, str(lines[index]))
+			var reaction := str(game.get("world_depth").call("npc_reaction", id))
+			open_npc(id, reaction if not reaction.is_empty() else str(lines[index]))
 		"gift": _open_gift(id, npc)
 		"offer":
 			var quest_id := available_quest(id)

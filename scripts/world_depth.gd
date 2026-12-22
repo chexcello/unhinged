@@ -646,3 +646,44 @@ func gloop_remark() -> String:
 	if not active_event.is_empty(): return "THE GLOOP STARES TOWARD %s. IT KNOWS SOMETHING" % str(active_event.get("name", "SOMETHING"))
 	if factor_level() >= 4: return "THE GLOOP HUMS IN A KEY THAT DOES NOT EXIST"
 	return ["THE GLOOP BLINKS. BOTH EYES. SEPARATELY", "THE GLOOP HAS NO GIFT TODAY. IT OFFERS SOLIDARITY", "THE GLOOP IS FOLLOWING YOU. IT IS NOT SORRY"][int(Time.get_ticks_msec() / 1000) % 3]
+
+
+## Villagers notice what happens in the world. Returns one reactive line per villager per day, or "".
+const NPC_REACTIONS := {
+	"chicken_roundup": {"bertha": "MY GIRLS! THEY'RE EVERYWHERE! FOUR OF THEM, DEAR - PLEASE!", "pip": "I TRIED TO CATCH ONE AND IT CAUGHT ME.", "grizzle": "CHICKENS. LOOSE. AGAIN. I'M NOT HELPING."},
+	"walking_woods": {"mira": "THOSE TREES LEFT FOOTPRINTS. TREES DON'T HAVE FEET. I CHECKED.", "pip": "A TREE WAVED AT ME!! I WAVED BACK! WE'RE FRIENDS NOW!", "vex": "THE WOODS ARE MIGRATING. ASK THEM WHERE. POLITELY."},
+	"snail_shop": {"grizzle": "THAT SNAIL OWES ME THREE ORE. TELL IT I SAID SO.", "reel": "SHELLBY PAYS GOOD FOR FISH. BAD FOR MY NERVES.", "bertha": "A SNAIL RUNNING A SHOP. IN MY DAY THEY JUST ATE LETTUCE."},
+	"giant_chicken": {"bertha": "THAT ISN'T ONE OF MINE. I'D REMEMBER.", "pip": "IT'S THE SIZE OF A HOUSE! CAN I RIDE IT?!"},
+	"celebration": {"bertha": "PIES FOR EVERYONE! EVEN GRIZZLE!", "grizzle": "...FINE. ONE PIE."},
+}
+const NPC_MEMORIES := [
+	{"flag": "walking_woods_befriended", "npc": "mira", "line": "THE WALKING TREES SENT A LEAF BY POST. IT SAYS 'THANKS'. I THINK THAT WAS YOU."},
+	{"flag": "trees_felled_walking", "npc": "vex", "line": "YOU CHOPPED A WALKING TREE. THE FOREST IS... DISAPPOINTED. WATCH YOUR STEP."},
+	{"flag": "roundup_wins", "npc": "bertha", "line": "MY CHAMPION CHICKEN-CATCHER! YOU'LL ALWAYS GET THE BIG SLICE."},
+	{"flag": "snail_trades", "npc": "reel", "line": "HEARD YOU TRADE WITH THE SNAIL. HOPE YOU COUNTED YOUR FINGERS."},
+	{"flag": "gloop", "npc": "pip", "line": "IS THAT PURPLE BLOB YOURS? CAN IT COME TO MY BIRTHDAY?"},
+]
+
+func npc_reaction(npc_id: String) -> String:
+	var day := int(game.get("day_count")) if is_instance_valid(game) else 0
+	var reacted: Dictionary = world_flags.get("reacted", {})
+	if int(reacted.get(npc_id, -1)) == day: return ""
+	var line := ""
+	var event_id := get_active_event_id()
+	if not event_id.is_empty() and NPC_REACTIONS.has(event_id):
+		line = str((NPC_REACTIONS[event_id] as Dictionary).get(npc_id, ""))
+	if line.is_empty():
+		var heard: Dictionary = world_flags.get("heard", {})
+		for memory in NPC_MEMORIES:
+			var key := str(memory.npc) + ":" + str(memory.flag)
+			if str(memory.npc) == npc_id and world_flags.has(memory.flag) and not heard.has(key):
+				heard[key] = true
+				world_flags["heard"] = heard
+				line = str(memory.line)
+				break
+	if line.is_empty() and factor_level() >= 4 and npc_id in ["vex", "mira"]:
+		line = "THE WORLD FEELS LOOSE TODAY. LIKE A TOOTH. DON'T WIGGLE IT." if npc_id == "vex" else "MY MAP REDREW ITSELF OVERNIGHT. I DIDN'T TOUCH IT."
+	if not line.is_empty():
+		reacted[npc_id] = day
+		world_flags["reacted"] = reacted
+	return line
