@@ -40,7 +40,7 @@ signal world_setup_selected(mode: String, character_id: String)
 const ItemDB := preload("res://scripts/item_db.gd")
 const Biomes := preload("res://scripts/biomes.gd")
 const BIOME_COLORS := {"grassland": Color("4f8a4a"), "forest": Color("2f5f3c"), "mines": Color("7a6a5a"), "caves": Color("3b3550"), "ruins": Color("8a8070"), "gloomfen": Color("44523e"), "desert": Color("c49a59"), "highlands": Color("77727c"), "frostlands": Color("9fb8c7"), "mushroom_wilds": Color("68516d"), "unhinged_reach": Color("554a7d")}
-const BUFF_LABELS := {"speed": ["SPEED", Color("8be9ad")], "regen": ["REGEN", Color("ff8fb0")], "combat": ["POWER", Color("ffb45d")], "gather": ["GATHER", Color("e7d278")]}
+const BUFF_LABELS := {"speed": ["SPEED", Color("8be9ad")], "regen": ["REGEN", Color("ff8fb0")], "combat": ["POWER", Color("ffb45d")], "gather": ["GATHER", Color("e7d278")], "luck": ["LUCK", Color("fff3a8")]}
 const MAP_PONDS := [
 	{"at": Vector2(560, 1180), "r": Vector2(150, 92)},
 	{"at": Vector2(2310, 1220), "r": Vector2(180, 112)},
@@ -1706,7 +1706,7 @@ func _draw_status_extras() -> void:
 				var meter := Rect2(336, 404, 288, 16)
 				draw_rect(meter, UI_SURFACE_ALT)
 				var zone := float(fishing.get("zone", 0.5))
-				var width := 0.13
+				var width := float(fishing.get("width", 0.13))
 				draw_rect(Rect2(meter.position.x + (zone - width) * meter.size.x, meter.position.y, width * 2.0 * meter.size.x, meter.size.y), Color("5fbf6f"))
 				draw_rect(Rect2(meter.position.x + float(fishing.get("needle", 0.0)) * meter.size.x - 2, meter.position.y - 4, 4, meter.size.y + 8), Color("fff4df"))
 				_pixel_frame(meter, Color("7fc8e8"))
@@ -1814,9 +1814,10 @@ func _draw_field_guide() -> void:
 		draw_rect(box, UI_SURFACE_ALT)
 		_pixel_frame(box, UI_FRAME)
 		_draw_fit(str(pair[1]), box.position + Vector2(10, 16), box.size.x - 20, 10, Color("ffe6a1"))
-	for i in mini(fish.size(), 4):
+	for i in mini(fish.size(), 8):
 		var fish_entry: Dictionary = fish[i]
-		_draw_fit(("%s " % ("*" if fish_entry.found else "-")) + str(fish_entry.name), fish_box.position + Vector2(12, 38 + i * 21), 314, 9, Color("9ee2a2") if fish_entry.found else UI_MUTED)
+		var fish_pos := fish_box.position + Vector2(12 + (i / 4) * 166, 38 + (i % 4) * 21)
+		_draw_fit(("%s " % ("*" if fish_entry.found else "-")) + (str(fish_entry.name) if fish_entry.found else "???"), fish_pos, 154, 9, Color("9ee2a2") if fish_entry.found else UI_MUTED)
 	for i in mini(bosses.size(), 6):
 		var boss_entry: Dictionary = bosses[i]
 		_draw_fit(("%s " % ("*" if boss_entry.defeated else "-")) + str(boss_entry.name), boss_box.position + Vector2(12, 35 + i * 16), 314, 8, Color("ff9f91") if boss_entry.defeated else UI_MUTED)

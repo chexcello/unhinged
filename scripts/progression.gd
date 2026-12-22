@@ -35,16 +35,16 @@ const STAT_LABELS := [
 	["days_survived", "DAYS LIVED"], ["nights_survived", "NIGHTS SURVIVED"], ["enemies_killed", "MONSTERS BONKED"],
 	["elites_killed", "ELITES DEFEATED"], ["minibosses_killed", "MINI-BOSSES"], ["bosses_killed", "BOSSES"],
 	["trees_chopped", "TREES CHOPPED"], ["ores_mined", "ORE MINED"], ["rocks_mined", "ROCKS BROKEN"],
-	["crops_harvested", "CROPS HARVESTED"], ["fish_caught", "FISH CAUGHT"], ["meals_cooked", "MEALS COOKED"],
+	["crops_harvested", "CROPS HARVESTED"], ["strange_crops", "STRANGE CROPS"], ["fish_caught", "FISH CAUGHT"], ["meals_cooked", "MEALS COOKED"],
 	["items_crafted", "ITEMS CRAFTED"], ["structures_placed", "STRUCTURES BUILT"], ["chests_opened", "CACHES OPENED"],
 	["discoveries", "LANDMARKS FOUND"], ["quests_completed", "QUESTS DONE"], ["coins_earned", "COINS EARNED"],
 	["distance_walked", "DISTANCE WALKED (M)"], ["deaths", "KNOCKOUTS"],
 ]
-const FISH_IDS := ["fish", "trout", "cave_eel", "golden_koi"]
+const FISH_IDS := ["fish", "trout", "cave_eel", "golden_koi", "storm_pike", "ghost_carp", "bog_lantern"]
 const APEX_BOSSES := ["rootmaw", "crag_golem", "bog_mother", "gobblegloom", "hollow_king", "ashen_drake"]
 const LONG_TRIALS := [
 	{"id": "cartographer", "title": "CARTOGRAPHER", "description": "Discover 12 landmarks", "kind": "discoveries", "goal": 12, "reward": {"coins": 120, "crystals": 3}},
-	{"id": "angler", "title": "MASTER ANGLER", "description": "Find every fish species", "kind": "fish", "goal": 4, "reward": {"coins": 100, "moonstone": 2}},
+	{"id": "angler", "title": "MASTER ANGLER", "description": "Find every fish species", "kind": "fish", "goal": 7, "reward": {"coins": 100, "moonstone": 2}},
 	{"id": "apex_hunter", "title": "APEX HUNTER", "description": "Defeat every named boss", "kind": "bosses", "goal": 6, "reward": {"coins": 250, "drake_scale": 2}},
 ]
 

@@ -1266,6 +1266,7 @@ func _work_crop(crop: Node2D) -> void:
 			spawn_burst(crop.global_position, ItemDB.item_color(str(result.item)), 10)
 			GameAudio.play_sfx(&"collect")
 			toast("HARVESTED %d %s" % [int(result.qty), ItemDB.item_name(str(result.item))])
+			_try_crop_mutation(str(result.item), crop.global_position)
 	elif not crop.get("planted"):
 		if count(selected_seed) <= 0 or ItemDB.seed_crop(selected_seed).is_empty(): _cycle_seed(true)
 		if count(selected_seed) <= 0:
@@ -1295,6 +1296,44 @@ func _work_crop(crop: Node2D) -> void:
 	else:
 		toast(crop.call("describe"), 1.6)
 	_save_progress()
+
+## Test hook: a value in [0,1) replaces the random roll for the next mutation / rare fish check.
+var cozy_roll_override := -1.0
+
+func _cozy_roll() -> float:
+	if cozy_roll_override >= 0.0:
+		var forced := cozy_roll_override
+		cozy_roll_override = -1.0
+		return forced
+	return randf()
+
+func _unhinged_value() -> float:
+	if is_instance_valid(world_depth): return float(world_depth.get("unhinged_factor"))
+	return 0.0
+
+## Chance that a harvest also yields a strange variety. Rain, luck food, a nearby gloop
+## and a stranger world all push it up, so farming reacts to the rest of the game.
+func crop_mutation_chance(at: Vector2) -> float:
+	var chance := 0.04 + minf(_unhinged_value() * 0.0015, 0.15)
+	if weather == "rain": chance += 0.03
+	if buffs.has("luck"): chance += 0.08
+	if is_instance_valid(world_depth):
+		var gloop = world_depth.get("gloop_node")
+		if is_instance_valid(gloop) and (gloop as Node2D).global_position.distance_to(at) < 220.0: chance += 0.08
+	return minf(chance, 0.4)
+
+func _try_crop_mutation(crop_item: String, at: Vector2) -> String:
+	var strange := str(ItemDB.STRANGE_CROPS.get(crop_item, ""))
+	if strange.is_empty(): return ""
+	if _cozy_roll() >= crop_mutation_chance(at): return ""
+	var first: bool = not progression.call("has_seen", strange)
+	add_inventory(strange, 1, false)
+	progression.call("add_stat", "strange_crops")
+	spawn_burst(at, ItemDB.item_color(strange), 22)
+	if first:
+		hud_view.call("show_banner", ItemDB.item_name(strange) + "!", "A STRANGE CROP - TRY IT IN THE KITCHEN")
+	toast(str(ItemDB.STRANGE_CROP_LINES.get(strange, "SOMETHING ODD CAME UP WITH THE HARVEST.")), 3.0)
+	return strange
 
 func _advance_crops() -> void:
 	var sprinkled: Array = []
@@ -1334,6 +1373,11 @@ func _start_fishing(spot: Vector2, water: Node) -> void:
 
 func _roll_fish() -> String:
 	var biome := Biomes.biome_at(fishing.spot)
+	var luck := 0.06 if buffs.has("luck") else 0.0
+	var rare_roll := _cozy_roll()
+	if biome == "gloomfen" and rare_roll < 0.22 + luck: return "bog_lantern"
+	if is_night and rare_roll < 0.09 + luck + (0.06 if night_kind == "quiet" else 0.0): return "ghost_carp"
+	if weather == "rain" and rare_roll < 0.14 + luck: return "storm_pike"
 	var roll := randf()
 	var koi := 0.03 + (0.06 if is_night else 0.0) + (0.1 if is_night and night_kind == "quiet" else 0.0) + (0.02 if int(tools.rod) >= 2 else 0.0)
 	if roll < koi: return "golden_koi"
@@ -1361,6 +1405,18 @@ func _tick_fishing(delta: float) -> void:
 			if fishing.timer <= 0.0: _cancel_fishing("IT GOT AWAY...")
 		"reel":
 			var speed := 1.1 + (0.9 if fishing.fish == "golden_koi" else (0.4 if fishing.fish in ["cave_eel", "trout"] else 0.0))
+			fishing.t = float(fishing.get("t", 0.0)) + delta
+			match str(fishing.fish):
+				"storm_pike":
+					# Thrashes: the needle jerks back and forth unpredictably.
+					speed = 1.7
+					if randf() < delta * 1.8: fishing.dir = -float(fishing.dir)
+				"ghost_carp":
+					# Drifts: the green zone slides around while you reel.
+					fishing.zone = clampf(float(fishing.zone_base) + sin(float(fishing.t) * 1.7) * 0.2, 0.15, 0.85)
+				"bog_lantern":
+					# Glows: the green zone breathes wider and narrower with its light.
+					fishing.width = float(fishing.width_base) * (0.55 + 0.75 * absf(sin(float(fishing.t) * 2.2)))
 			fishing.needle = float(fishing.needle) + float(fishing.dir) * speed * delta
 			if fishing.needle >= 1.0 or fishing.needle <= 0.0:
 				fishing.dir = -float(fishing.dir)
@@ -1374,9 +1430,14 @@ func _fishing_click() -> void:
 			fishing.needle = 0.0
 			fishing.dir = 1.0
 			fishing.zone = randf_range(0.3, 0.7)
-			toast("REEL IT IN - CLICK WHEN THE NEEDLE IS IN THE GREEN", 3.0)
+			fishing.zone_base = fishing.zone
+			fishing.t = 0.0
+			fishing.width_base = _fish_zone_width(str(fishing.fish))
+			fishing.width = fishing.width_base
+			var hint := {"storm_pike": "IT'S THRASHING LIKE LIGHTNING!", "ghost_carp": "THE GREEN KEEPS SLIPPING AWAY...", "bog_lantern": "THE GREEN GLOWS AND FADES - TIME IT!"}
+			toast(str(hint.get(str(fishing.fish), "REEL IT IN - CLICK WHEN THE NEEDLE IS IN THE GREEN")), 3.0)
 		"reel":
-			var width := 0.13 + (0.07 if int(tools.rod) >= 2 else 0.0) - (0.04 if fishing.fish == "golden_koi" else 0.0)
+			var width := float(fishing.get("width", _fish_zone_width(str(fishing.fish))))
 			if absf(float(fishing.needle) - float(fishing.zone)) <= width:
 				var fish := str(fishing.fish)
 				add_inventory(fish, 1, false)
@@ -1386,8 +1447,16 @@ func _fishing_click() -> void:
 				var line := "CAUGHT A %s!" % ItemDB.item_name(fish)
 				_cancel_fishing(line)
 				if fish == "golden_koi": hud_view.call("show_banner", "GOLDEN KOI!", "A LEGENDARY CATCH")
+				elif fish in ["storm_pike", "ghost_carp", "bog_lantern"]:
+					hud_view.call("show_banner", ItemDB.item_name(fish) + "!", "A RARE CATCH - CAPTAIN REEL WILL WANT TO HEAR")
 			else:
 				_cancel_fishing("THE LINE SNAPPED - SO CLOSE!")
+
+func _fish_zone_width(fish: String) -> float:
+	var width := 0.13 + (0.07 if int(tools.rod) >= 2 else 0.0)
+	if fish == "golden_koi": width -= 0.04
+	elif fish in ["storm_pike", "ghost_carp"]: width -= 0.02
+	return width
 
 func _cancel_fishing(message: String = "") -> void:
 	if fishing.is_empty(): return

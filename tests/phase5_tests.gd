@@ -76,7 +76,7 @@ func _run() -> void:
 	var journal: Dictionary = game.get("services").call("journal_data")
 	check(journal.has("collections") and journal.has("trials") and journal.has("bosses"), "journal exposes codex records and long-term trials")
 	var journal_collections: Dictionary = journal.get("collections", {})
-	check(int(journal_collections.get("fish_total", 0)) == 4 and int(journal_collections.get("weapons_total", 0)) >= 1, "field guide collection totals reflect the live catalogs")
+	check(int(journal_collections.get("fish_total", 0)) == (game.get("progression").get("FISH_IDS") as Array).size() and int(journal_collections.get("weapons_total", 0)) >= 1, "field guide collection totals reflect the live catalogs")
 	var hidden_secret_shown := false
 	for landmark in journal.get("landmarks", []):
 		if str(landmark.get("name", "")).contains("OBSERVATORY"): hidden_secret_shown = true

@@ -42,6 +42,14 @@ const ITEMS := {
 	"pumpkin": {"name": "PUMPKIN", "cat": "crop", "price": 16, "color": Color("f08a3c")},
 	"frost_root": {"name": "FROST ROOT", "cat": "crop", "price": 14, "color": Color("a8e0ff")},
 	"glowberry": {"name": "GLOWBERRY", "cat": "crop", "price": 30, "color": Color("d37bff")},
+	# Strange crops: rare mutations of ordinary harvests
+	"screaming_turnip": {"name": "SCREAMING TURNIP", "cat": "crop", "price": 40, "color": Color("ff9fd0")},
+	"wise_potato": {"name": "POTATO WITH OPINIONS", "cat": "crop", "price": 44, "color": Color("e0b97a")},
+	"blinking_tomato": {"name": "TOMATO THAT BLINKS", "cat": "crop", "price": 46, "color": Color("ff6b9a")},
+	"twin_corn": {"name": "TWO-HEADED CORN", "cat": "crop", "price": 50, "color": Color("fff27a")},
+	"humming_pumpkin": {"name": "HUMMING PUMPKIN", "cat": "crop", "price": 70, "color": Color("ffb057")},
+	"everfrost_root": {"name": "EVERFROST ROOT", "cat": "crop", "price": 60, "color": Color("d9f4ff")},
+	"starberry": {"name": "STARBERRY", "cat": "crop", "price": 110, "color": Color("fff3a8")},
 	"berries": {"name": "WILD BERRIES", "cat": "food", "price": 2, "color": Color("c94f7c"), "heal": 1},
 	"seeds": {"name": "TURNIP SEEDS", "cat": "seed", "price": 2, "color": Color("e9d8a6"), "crop": "turnip"},
 	"potato_seeds": {"name": "POTATO SEEDS", "cat": "seed", "price": 3, "color": Color("c9a26b"), "crop": "potato"},
@@ -55,6 +63,9 @@ const ITEMS := {
 	"trout": {"name": "RIVER TROUT", "cat": "fish", "price": 9, "color": Color("9bd59a")},
 	"cave_eel": {"name": "CAVE EEL", "cat": "fish", "price": 14, "color": Color("7b6fb0")},
 	"golden_koi": {"name": "GOLDEN KOI", "cat": "fish", "price": 45, "color": Color("ffcf4a")},
+	"storm_pike": {"name": "STORM PIKE", "cat": "fish", "price": 38, "color": Color("9fb4ff")},
+	"ghost_carp": {"name": "GHOST CARP", "cat": "fish", "price": 42, "color": Color("dfe9ff")},
+	"bog_lantern": {"name": "BOG LANTERNFISH", "cat": "fish", "price": 34, "color": Color("c6f26a")},
 	"bait": {"name": "WORM BAIT", "cat": "misc", "price": 1, "color": Color("d58a8a")},
 	# Food
 	"raw_meat": {"name": "RAW MEAT", "cat": "food", "price": 3, "color": Color("ff986f")},
@@ -69,6 +80,12 @@ const ITEMS := {
 	"frost_soup": {"name": "FROST SOUP", "cat": "food", "price": 30, "color": Color("a8e0ff"), "heal": 2, "buffs": ["speed", "regen"], "time": 100.0},
 	"sushi_platter": {"name": "SUSHI PLATTER", "cat": "food", "price": 40, "color": Color("f2b8c6"), "heal": 3, "buffs": ["combat", "regen"], "time": 110.0},
 	"glow_tart": {"name": "GLOWBERRY TART", "cat": "food", "price": 90, "color": Color("d37bff"), "heal": 4, "buffs": ["speed", "regen", "combat", "gather"], "time": 180.0},
+	"storm_skewer": {"name": "STORM SKEWER", "cat": "food", "price": 70, "color": Color("9fb4ff"), "heal": 3, "buffs": ["speed", "combat"], "time": 150.0},
+	"phantom_chowder": {"name": "PHANTOM CHOWDER", "cat": "food", "price": 75, "color": Color("dfe9ff"), "heal": 3, "buffs": ["regen", "luck"], "time": 150.0},
+	"lantern_stew": {"name": "LANTERN STEW", "cat": "food", "price": 60, "color": Color("c6f26a"), "heal": 2, "buffs": ["gather", "luck"], "time": 150.0},
+	"screaming_soup": {"name": "SCREAMING SOUP", "cat": "food", "price": 55, "color": Color("ff9fd0"), "heal": 3, "buffs": ["combat", "luck"], "time": 120.0},
+	"mutant_medley": {"name": "MUTANT MEDLEY", "cat": "food", "price": 120, "color": Color("ffd86b"), "heal": 4, "buffs": ["speed", "regen", "luck"], "time": 200.0},
+	"starberry_jam": {"name": "STARBERRY JAM", "cat": "food", "price": 150, "color": Color("fff3a8"), "heal": 5, "buffs": ["luck"], "time": 300.0},
 	"honey": {"name": "WILD HONEY", "cat": "food", "price": 12, "color": Color("ffd46f"), "heal": 2, "buffs": ["regen"], "time": 75.0},
 	"health_tonic": {"name": "HEALTH TONIC", "cat": "food", "price": 25, "color": Color("ff6f8f"), "heal": 6},
 	# Placeables
@@ -107,6 +124,21 @@ const CROPS := {
 	"pumpkin": {"name": "PUMPKIN", "days": 4, "seasons": [2], "seed": "pumpkin_seeds", "yield": [1, 1], "regrow": 0, "color": Color("f08a3c")},
 	"frost_root": {"name": "FROST ROOT", "days": 3, "seasons": [3], "seed": "frost_seeds", "yield": [1, 2], "regrow": 0, "color": Color("a8e0ff")},
 	"glowberry": {"name": "GLOWBERRY", "days": 5, "seasons": [0, 1, 2, 3], "seed": "glow_seeds", "yield": [2, 3], "regrow": 3, "color": Color("d37bff")},
+}
+
+## Each crop can rarely mutate into a strange variety at harvest.
+const STRANGE_CROPS := {
+	"turnip": "screaming_turnip", "potato": "wise_potato", "tomato": "blinking_tomato", "corn": "twin_corn",
+	"pumpkin": "humming_pumpkin", "frost_root": "everfrost_root", "glowberry": "starberry",
+}
+const STRANGE_CROP_LINES := {
+	"screaming_turnip": "IT SCREAMED WHEN YOU PULLED IT UP. THEN IT STOPPED. THEN IT DIDN'T.",
+	"wise_potato": "THIS POTATO HAS OPINIONS. MOSTLY ABOUT YOUR FARMING.",
+	"blinking_tomato": "THE TOMATO BLINKED. YOU BLINKED BACK. IT WON.",
+	"twin_corn": "TWO HEADS. ONE COB. NO EXPLANATION.",
+	"humming_pumpkin": "IT HUMS A TUNE YOU ALMOST REMEMBER.",
+	"everfrost_root": "IT'S COLDER THAN WINTER. YOUR BAG IS FROSTY NOW.",
+	"starberry": "A BERRY THAT FELL FROM SOMEWHERE MUCH HIGHER UP.",
 }
 
 const SEASONS := ["SPRING", "SUMMER", "AUTUMN", "WINTER"]
