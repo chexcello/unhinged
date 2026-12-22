@@ -2,6 +2,7 @@ extends Node2D
 ## A permanent player-built object placed on the 32px build grid.
 
 const CELL := 32
+const PixelTexture := preload("res://scripts/pixel_texture.gd")
 const SPECS := {
 	"wood_wall": {"size": Vector2i(1, 1), "layer": "solid", "collide": true, "rotates": true},
 	"stone_wall": {"size": Vector2i(1, 1), "layer": "solid", "collide": true, "rotates": true},
@@ -139,21 +140,25 @@ func _draw() -> void:
 		"wood_floor":
 			draw_rect(Rect2(-half, s), Color("8a6444"))
 			for i in 4: draw_rect(Rect2(-half.x, -half.y + i * 8 + 1, s.x, 6), Color("b98a5a") if i % 2 == 0 else Color("a87b4f"))
+			PixelTexture.scatter(self, Rect2(-half + Vector2(2, 2), s - Vector2(4, 4)), _texture_seed(1), 8, Color("e1b979", 0.32), Color("563d36", 0.35))
 		"stone_floor":
 			draw_rect(Rect2(-half, s), Color("6d6b78"))
 			draw_rect(Rect2(-half + Vector2(1, 1), Vector2(14, 14)), Color("8d8b98"))
 			draw_rect(Rect2(-half + Vector2(17, 17), Vector2(14, 14)), Color("8d8b98"))
 			draw_rect(Rect2(-half + Vector2(17, 1), Vector2(14, 14)), Color("7f7d8b"))
 			draw_rect(Rect2(-half + Vector2(1, 17), Vector2(14, 14)), Color("7f7d8b"))
+			PixelTexture.scatter(self, Rect2(-half + Vector2(2, 2), s - Vector2(4, 4)), _texture_seed(2), 8, Color("c2bfca", 0.3), Color("454552", 0.35))
 		"rug":
 			draw_rect(Rect2(-half + Vector2(2, 3), s - Vector2(4, 6)), Color("563e55"))
 			draw_rect(Rect2(-half + Vector2(5, 6), s - Vector2(10, 12)), Color("b6697d"))
+			PixelTexture.scatter(self, Rect2(-half + Vector2(7, 8), s - Vector2(14, 16)), _texture_seed(3), 9, Color("f0b5ac", 0.36), Color("703f5b", 0.42))
 			draw_rect(Rect2(-half + Vector2(10, 11), s - Vector2(20, 22)), Color("d89a9a"))
 		"wood_wall", "stone_wall":
 			var wall := Color("8a5a3a") if kind == "wood_wall" else Color("6c6e80")
 			var top := Color("b77c4c") if kind == "wood_wall" else Color("9a9cad")
 			draw_rect(Rect2(-half + Vector2(0, 4), s), outline)
 			draw_rect(Rect2(-half, s - Vector2(0, 2)), wall)
+			PixelTexture.scatter(self, Rect2(-half + Vector2(2, 9), s - Vector2(4, 13)), _texture_seed(4), 8, Color("d5a26c", 0.34), Color("343745", 0.36))
 			draw_rect(Rect2(-half, Vector2(s.x, 7)), top)
 			if kind == "wood_wall":
 				for i in 3: draw_rect(Rect2(-half.x + 2 + i * 10, -half.y + 8, 2, s.y - 12), Color("6a4430"))
@@ -179,20 +184,24 @@ func _draw() -> void:
 			else:
 				draw_rect(Rect2(-half, s - Vector2(0, 2)), Color("9b6548"))
 				draw_rect(Rect2(-half + Vector2(4, 4), s - Vector2(8, 10)), Color("bc8054"))
+				PixelTexture.scatter(self, Rect2(-half + Vector2(6, 6), s - Vector2(12, 14)), _texture_seed(5), 6, Color("e0a16a", 0.34), Color("674237", 0.38))
 				draw_rect(Rect2(Vector2(6, 0), Vector2(4, 4)), Color("f2cb78"))
 		"storage_chest":
 			draw_rect(Rect2(-15, -9, 30, 22), outline)
 			draw_rect(Rect2(-13, -11, 26, 20), Color("a76a3f"))
+			PixelTexture.scatter(self, Rect2(-10, -5, 20, 10), _texture_seed(6), 7, Color("e3ac63", 0.38), Color("593c3b", 0.42))
 			draw_rect(Rect2(-13, -10, 26, 5), Color("e3a74f"))
 			draw_rect(Rect2(-3, -10, 6, 15), Color("f5d178"))
 		"workbench":
 			draw_rect(Rect2(-half + Vector2(2, 8), s - Vector2(4, 6)), Color("543a3b"))
 			draw_rect(Rect2(-half + Vector2(0, 2), Vector2(s.x, 9)), Color("bd8551"))
+			PixelTexture.scatter(self, Rect2(-half + Vector2(4, 4), Vector2(s.x - 8, 5)), _texture_seed(7), 7, Color("edc27a", 0.38), Color("71483c", 0.42))
 			draw_rect(Rect2(-half + Vector2(8, -6), Vector2(10, 8)), Color("d5bd85"))
 			draw_rect(Rect2(-half + Vector2(s.x - 22, -4), Vector2(14, 6)), Color("819aa3"))
 		"furnace":
 			draw_rect(Rect2(-half + Vector2(2, 2), s - Vector2(4, 2)), Color("514250"))
 			draw_rect(Rect2(-half + Vector2(8, 8), s - Vector2(16, 14)), Color("77747d"))
+			PixelTexture.scatter(self, Rect2(-half + Vector2(5, 5), s - Vector2(10, 12)), _texture_seed(8), 12, Color("b4afba", 0.32), Color("302b3d", 0.4))
 			draw_rect(Rect2(-12, -2, 24, 18), Color("28283a"))
 			var flame := 8.0 + absf(sin(anim * 9.0)) * 6.0
 			draw_rect(Rect2(-9, 14 - flame, 18, flame), Color("ff874d"))
@@ -224,6 +233,7 @@ func _draw() -> void:
 		"table":
 			draw_rect(Rect2(-half + Vector2(2, 6), s - Vector2(4, 4)), Color("5c413a"))
 			draw_rect(Rect2(-half + Vector2(0, 2), s - Vector2(0, 8)), Color("ba8553"))
+			PixelTexture.scatter(self, Rect2(-half + Vector2(4, 4), Vector2(s.x - 8, 4)), _texture_seed(9), 7, Color("edc27a", 0.38), Color("71483c", 0.42))
 			draw_rect(Rect2(-half + Vector2(6, 6), Vector2(s.x * 0.4, 5)), Color("e4bc79"))
 		"chair":
 			draw_rect(Rect2(-9, -14, 18, 6), Color("7a5236"))
@@ -263,3 +273,6 @@ func _draw() -> void:
 			draw_rect(Rect2(-10, -30, 20, 5), Color("7a5236"))
 			draw_rect(Rect2(-4, -22, 2, 2), Color("29283d"))
 			draw_rect(Rect2(2, -22, 2, 2), Color("29283d"))
+
+func _texture_seed(salt: int) -> int:
+	return abs(cell.x * 374761393 + cell.y * 668265263 + hash(kind) + salt)

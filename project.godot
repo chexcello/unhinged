@@ -5,6 +5,9 @@ config_version=5
 config/name="UNHINGED"
 run/main_scene="res://scenes/main.tscn"
 
+[autoload]
+GameAudio="*res://scripts/game_audio.gd"
+
 [display]
 window/size/viewport_width=960
 window/size/viewport_height=540

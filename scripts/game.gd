@@ -61,7 +61,7 @@ const POND_SPECS := [
 	{"at": Vector2(900, 420), "radius": Vector2(104, 72)},
 	{"at": Vector2(260, 1220), "radius": Vector2(104, 68)},
 	{"at": Vector2(940, 1470), "radius": Vector2(132, 84)},
-	{"at": Vector2(1960, 390), "radius": Vector2(126, 76)},
+	{"at": Vector2(1960, 310), "radius": Vector2(126, 76)},
 	{"at": Vector2(2690, 1320), "radius": Vector2(112, 74)},
 	{"at": Vector2(670, 420), "radius": Vector2(76, 50)},
 	{"at": Vector2(1980, 1510), "radius": Vector2(104, 66)},
@@ -222,6 +222,8 @@ func _ready() -> void:
 	_build_world_life()
 	_load_progress()
 	last_walk_position = player.global_position
+	GameAudio.set_music_state("night" if is_night else "day")
+	GameAudio.set_ambience(weather, is_night)
 	_update_hud()
 	_push_hud_info()
 	if _boot_skip_menu:
@@ -282,11 +284,13 @@ func _process(delta: float) -> void:
 	elif _hostile_count() == 0 and night_wave > 0:
 		if night_wave < night_waves_total:
 			in_intermission = true
+			GameAudio.set_music_state("night")
 			intermission_timer = 5.0
 			message_timer = 4.0
 			_update_hud("%s CLEAR! CATCH YOUR BREATH" % _wave_name().to_upper())
 		elif night_wave == night_waves_total:
 			night_wave += 1
+			GameAudio.set_music_state("night")
 			message_timer = 4.0
 			_update_hud("THE NIGHT GOES QUIET... FOR NOW")
 
@@ -304,6 +308,7 @@ func _threat() -> int:
 
 func _begin_wave() -> void:
 	night_wave += 1
+	GameAudio.set_music_state("combat")
 	wave = _threat()
 	remaining_to_spawn = 5 + wave * 2 + (6 if night_kind == "blood" else 0)
 	spawn_timer = 0.15
@@ -312,6 +317,8 @@ func _begin_wave() -> void:
 
 func _start_night() -> void:
 	is_night = true
+	GameAudio.set_music_state("night")
+	GameAudio.set_ambience(weather, true)
 	day_clock = 0.0
 	night_wave = 0
 	night_waves_total = mini(6, 2 + day_count / 3)
@@ -466,7 +473,12 @@ func _update_day_night(delta: float) -> void:
 	var night_color := Color("777cbd") if night_kind != "blood" else Color("b0667a")
 	if is_night and night_kind == "boss": night_color = Color("6a5f9e")
 	if is_instance_valid(atmosphere):
-		var day_color := Color("fff4d8") if weather == "clear" else Color("d8dce8")
+		var season_colors := [Color("fff4d8"), Color("fff0cc"), Color("f0d7b4"), Color("dce6f3")]
+		var day_color: Color = season_colors[_season()]
+		if weather == "rain": day_color = day_color.lerp(Color("bfc8d7"), 0.34)
+		elif weather == "snow": day_color = day_color.lerp(Color("e5edf7"), 0.2)
+		if weather == "rain": night_color = night_color.lerp(Color("666d85"), 0.16)
+		elif weather == "snow": night_color = night_color.lerp(Color("9aaaca"), 0.2)
 		atmosphere.color = day_color.lerp(night_color, blend) if not in_home else Color("fff4d8")
 	if not is_night and not dusk_warned and phase >= DUSK_WARNING:
 		dusk_warned = true
@@ -481,6 +493,7 @@ func _update_day_night(delta: float) -> void:
 
 func _dawn() -> void:
 	is_night = false
+	GameAudio.set_music_state("day")
 	day_clock = 0.0
 	dusk_warned = false
 	var boss_fled := false
@@ -527,6 +540,7 @@ func _roll_weather() -> void:
 	var roll := rng.randf()
 	if _season() == 3: weather = "snow" if roll < 0.35 else "clear"
 	else: weather = "rain" if roll < (0.3 if _season() == 0 else 0.18) else "clear"
+	GameAudio.set_ambience(weather, is_night)
 
 func get_hour() -> float:
 	if is_night: return fposmod(19.0 + day_clock / NIGHT_SECONDS * 11.0, 24.0)
@@ -634,6 +648,7 @@ func _nearest_crop(point: Vector2, radius: float) -> Node2D:
 func _interact() -> void:
 	var villager := _nearest_villager()
 	if villager:
+		villager.call("play_interaction", player.global_position)
 		services.call("open_npc", villager.npc_id)
 		return
 	if not in_home and player.global_position.distance_to(Biomes.poi_world("ruins_altar")) < 130.0:
@@ -709,6 +724,7 @@ func _toggle_home() -> void:
 		_set_build_mode(false)
 		outside_position = player.global_position
 		in_home = true
+		GameAudio.set_ambience("indoor", false)
 		for node in outdoor_nodes:
 			if is_instance_valid(node): node.visible = false
 		arena.visible = false
@@ -734,6 +750,7 @@ func _toggle_home() -> void:
 		_update_hud("HOME - COZY, SAFE, AND ROOMY INSIDE")
 	else:
 		in_home = false
+		GameAudio.set_ambience(weather, is_night)
 		if is_instance_valid(interior): interior.queue_free()
 		for node in outdoor_nodes:
 			if is_instance_valid(node): node.visible = true
@@ -845,6 +862,7 @@ func craft_recipe(recipe_id: String) -> bool:
 		toast("COOKING %s..." % _output_name(out_id, int(recipe.qty)), COOKING_SECONDS)
 	else:
 		_grant_output(str(recipe.out), int(recipe.qty))
+	GameAudio.play_sfx(&"craft")
 	_save_progress()
 	return true
 
@@ -1026,6 +1044,8 @@ func _use_tool() -> void:
 		tool_cooldown = 0.3
 		player.show_tool_swing(aim, tool if int(tools.get(tool, 0)) > 0 else "hand")
 		target.call("hit", 2 + player.total_damage_bonus())
+		var gather_sound: StringName = &"chop" if tool == "axe" else (&"mine" if tool == "pickaxe" else &"gather")
+		GameAudio.play_sfx(gather_sound)
 		return
 	# 3. Water: cast a fishing line.
 	var water := _near_water(18.0, mouse)
@@ -1065,6 +1085,7 @@ func _work_crop(crop: Node2D) -> void:
 			add_inventory(str(result.item), int(result.qty), false)
 			progression.call("add_stat", "crops_harvested", int(result.qty))
 			spawn_burst(crop.global_position, ItemDB.item_color(str(result.item)), 10)
+			GameAudio.play_sfx(&"collect")
 			toast("HARVESTED %d %s" % [int(result.qty), ItemDB.item_name(str(result.item))])
 	elif not crop.get("planted"):
 		if count(selected_seed) <= 0 or ItemDB.seed_crop(selected_seed).is_empty(): _cycle_seed(true)
@@ -1077,6 +1098,7 @@ func _work_crop(crop: Node2D) -> void:
 			return
 		crop.call("plant", self, crop_id)
 		remove_inventory(selected_seed, 1)
+		GameAudio.play_sfx(&"plant")
 		if weather == "rain": crop.call("water")
 		toast("PLANTED %s - WATER IT DAILY (%d DAYS)" % [ItemDB.CROPS[crop_id].name, int(ItemDB.CROPS[crop_id].days)])
 	elif not crop.get("watered"):
@@ -1089,6 +1111,7 @@ func _work_crop(crop: Node2D) -> void:
 		for other in get_tree().get_nodes_in_group("crops"):
 			if other.global_position.distance_to(crop.global_position) <= radius and other.call("water"): watered += 1
 		spawn_burst(crop.global_position, Color("7fc8e8"), 8)
+		GameAudio.play_sfx(&"water")
 		toast("WATERED %d PLOT%s" % [watered, "" if watered == 1 else "S"], 1.4)
 	else:
 		toast(crop.call("describe"), 1.6)
@@ -1127,6 +1150,7 @@ func _start_fishing(spot: Vector2, water: Node) -> void:
 	var wait := randf_range(2.0, 5.0) * (0.6 if used_bait else 1.0) * (0.8 if int(tools.rod) >= 2 else 1.0)
 	fishing = {"state": "wait", "timer": wait, "spot": spot, "origin": player.global_position, "river": water.get_script() == RiverScript, "needle": 0.0, "dir": 1.0, "fish": "", "zone": 0.5}
 	player.busy = true
+	GameAudio.play_sfx(&"fish")
 	toast("CAST! WAIT FOR A BITE%s" % (" (BAIT USED)" if used_bait else ""), 1.6)
 
 func _roll_fish() -> String:
@@ -1179,6 +1203,7 @@ func _fishing_click() -> void:
 				add_inventory(fish, 1, false)
 				progression.call("add_stat", "fish_caught")
 				spawn_burst(fishing.spot, ItemDB.item_color(fish), 12)
+				GameAudio.play_sfx(&"collect")
 				var line := "CAUGHT A %s!" % ItemDB.item_name(fish)
 				_cancel_fishing(line)
 				if fish == "golden_koi": hud_view.call("show_banner", "GOLDEN KOI!", "A LEGENDARY CATCH")
@@ -1210,6 +1235,7 @@ func _set_build_mode(enabled: bool) -> void:
 func on_structure_placed(structure: Node2D) -> void:
 	progression.call("add_stat", "structures_placed")
 	spawn_burst(structure.global_position, Color("ffe6a1"), 8)
+	GameAudio.play_sfx(&"build")
 	_save_progress()
 
 # ---------------------------------------------------------------------------
@@ -1525,6 +1551,7 @@ func _on_enemy_died(reward: int, world_position: Vector2, enemy: Node = null) ->
 	var blood := night_kind == "blood" and is_night
 	progression.call("record_kill", type_name, elite)
 	spawn_burst(world_position, Color("e897ff"), 6)
+	effects.call("spawn_ring", world_position, Color("e897ff"), 26.0, 0.22)
 	var orb := Area2D.new()
 	orb.set_script(OrbScript)
 	orb.global_position = world_position
@@ -1549,6 +1576,7 @@ func _on_enemy_died(reward: int, world_position: Vector2, enemy: Node = null) ->
 	_update_hud()
 
 func _on_xp_collected(amount: int) -> void:
+	GameAudio.play_sfx(&"collect")
 	xp_total += amount
 	level_xp += amount
 	message_timer = 0.85
@@ -1586,6 +1614,7 @@ func _on_upgrade_selected(upgrade: UpgradeData) -> void:
 	level_choice_open = false
 	get_tree().paused = false
 	spawn_burst(player.global_position, upgrade.icon_color, 16)
+	effects.call("spawn_ring", player.global_position, upgrade.icon_color, 58.0, 0.36)
 	_update_hud("TAKEN: " + upgrade.display_name)
 	message_timer = 2.0
 	_check_combos()
@@ -1740,6 +1769,8 @@ func _save_summary_text() -> String:
 
 func _open_main_menu() -> void:
 	in_main_menu = true
+	GameAudio.set_music_state("menu")
+	GameAudio.set_ambience("indoor", false)
 	pause_open = false
 	inventory_open = false
 	map_open = false
@@ -1758,6 +1789,8 @@ func _open_main_menu() -> void:
 
 func _on_play_requested() -> void:
 	in_main_menu = false
+	GameAudio.set_music_state("night" if is_night else "day")
+	GameAudio.set_ambience(weather, is_night)
 	hud_view.call("close_main_menu")
 	if not tutorial_seen:
 		tutorial_open = true

@@ -83,6 +83,8 @@ func _physics_process(delta: float) -> void:
 		var game := get_tree().current_scene
 		if game.has_method("on_boss_phase"): game.call("on_boss_phase", self, phase)
 		_radial(16, 200.0, Color("ffffff"), 6.0, 0.0)
+		_burst(Color("ffe27a"), 18)
+		GameAudio.play_sfx(&"boss")
 	var game_node := get_tree().current_scene
 	var sheltered: bool = game_node.has_method("is_player_sheltered") and bool(game_node.call("is_player_sheltered"))
 	var offset := player.global_position - global_position
@@ -201,9 +203,12 @@ func _shoot(direction: Vector2, speed: float, color: Color, radius: float, damag
 func _burst(color: Color, count: int) -> void:
 	var game := get_tree().current_scene
 	if game.has_method("spawn_burst"): game.call("spawn_burst", global_position, color, count)
+	var effects := game.get_node_or_null("Effects")
+	if effects: effects.call("spawn_ring", global_position, color, 58.0, 0.3)
 
 func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 	if death_started: return
+	GameAudio.play_sfx(&"boss_hit")
 	health -= amount
 	flash_timer = 0.1
 	knockback_velocity += impulse * 0.15

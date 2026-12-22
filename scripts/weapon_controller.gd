@@ -175,6 +175,14 @@ func _fire(direction: Vector2, weapon: WeaponData) -> void:
 		_start_reload()
 		return
 	loaded[weapon_index] -= 1
+	var shot_sound := &"shot"
+	match weapon.pattern:
+		&"shotgun": shot_sound = &"shotgun"
+		&"flame": shot_sound = &"flame"
+		&"laser", &"zapper": shot_sound = &"zap"
+		&"rocket": shot_sound = &"boom"
+	GameAudio.play_sfx(shot_sound)
+	player.show_weapon_attack(direction)
 	cooldown = weapon.cooldown * fire_rate_factor
 	var count := 1 + player.extra_projectiles
 	if weapon.pattern == &"shotgun": count = 7 + player.extra_projectiles
@@ -232,6 +240,7 @@ func _start_reload() -> void:
 	var weapon: WeaponData = weapons[weapon_index]
 	if reload_timer > 0.0 or loaded[weapon_index] >= weapon.magazine_size or reserve[weapon_index] <= 0: return
 	reload_timer = weapon.reload_time * fire_rate_factor
+	GameAudio.play_sfx(&"reload")
 
 func _finish_reload() -> void:
 	var weapon: WeaponData = weapons[weapon_index]

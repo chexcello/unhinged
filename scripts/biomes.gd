@@ -16,16 +16,16 @@ const NAMES := {
 ## Danger 0 = peaceful by day, 2+ = monsters roam even in daylight.
 const DANGER := {"grassland": 0, "forest": 0, "mines": 1, "caves": 2, "ruins": 2, "gloomfen": 3}
 const GROUND := {
-	"grassland": [Color("4b9148"), Color("3e8045")],
-	"forest": [Color("356b3d"), Color("2d5e37")],
-	"mines": [Color("7b6c5d"), Color("6c5f53")],
-	"caves": [Color("3d3a4f"), Color("343146")],
-	"ruins": [Color("6d7a5c"), Color("5f6b51")],
-	"gloomfen": [Color("43524a"), Color("3a473f")],
+	"grassland": [Color("4e984a"), Color("478b47")],
+	"forest": [Color("397644"), Color("31683d")],
+	"mines": [Color("84735f"), Color("766753")],
+	"caves": [Color("46435b"), Color("39374e")],
+	"ruins": [Color("76845e"), Color("667452")],
+	"gloomfen": [Color("46564b"), Color("3c4a43")],
 }
 const MAP_COLORS := {
-	"grassland": Color("4f8a48"), "forest": Color("2f6338"), "mines": Color("85735f"),
-	"caves": Color("454158"), "ruins": Color("7a8463"), "gloomfen": Color("4a4458"),
+	"grassland": Color("4e984a"), "forest": Color("34703f"), "mines": Color("84735f"),
+	"caves": Color("46435b"), "ruins": Color("76845e"), "gloomfen": Color("46564b"),
 }
 
 const POIS := [

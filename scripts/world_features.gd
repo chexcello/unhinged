@@ -3,6 +3,7 @@ extends Node2D
 ## the cave ridge, monster lairs, the Hollow Altar and the Moonwell.
 
 const Biomes := preload("res://scripts/biomes.gd")
+const PixelTexture := preload("res://scripts/pixel_texture.gd")
 
 var body: StaticBody2D
 var time := 0.0
@@ -66,6 +67,7 @@ func _draw_cave() -> void:
 	for rect in Biomes.cave_wall_rects():
 		draw_rect(rect, Color("29283d"))
 		draw_rect(rect.grow(-4.0), Color("4a4660"))
+		PixelTexture.scatter(self, rect.grow(-8.0), abs(int(rect.position.x * 17.0 + rect.position.y * 31.0)), 8, Color("8982a0", 0.3), Color("29283d", 0.45))
 		var step := 28
 		if rect.size.x > rect.size.y:
 			for x in range(int(rect.position.x), int(rect.end.x) - 10, step):
@@ -84,6 +86,7 @@ func _draw_cave() -> void:
 func _draw_ruin_wall(rect: Rect2) -> void:
 	draw_rect(Rect2(rect.position + Vector2(0, 6), rect.size), Color(0.1, 0.1, 0.15, 0.4))
 	draw_rect(rect, Color("6f6e64"))
+	PixelTexture.scatter(self, rect.grow(-4.0), abs(int(rect.position.x * 13.0 + rect.position.y * 29.0)), 8, Color("b0a88f", 0.34), Color("41423d", 0.4))
 	draw_rect(Rect2(rect.position, Vector2(rect.size.x, 6)), Color("9c9a8a"))
 	var step := 16
 	for x in range(int(rect.position.x), int(rect.end.x), step):
@@ -93,9 +96,11 @@ func _draw_ruin_wall(rect: Rect2) -> void:
 func _draw_cabin(at: Vector2) -> void:
 	draw_rect(Rect2(at + Vector2(-64, -54), Vector2(128, 78)), Color("2c2230"))
 	draw_rect(Rect2(at + Vector2(-60, -50), Vector2(120, 70)), Color("6a5040"))
+	PixelTexture.scatter(self, Rect2(at + Vector2(-54, -44), Vector2(108, 54)), abs(int(at.x * 17.0 + at.y * 31.0)), 24, Color("a77a54", 0.35), Color("392f31", 0.4))
 	for y in range(-46, 18, 10): draw_rect(Rect2(at + Vector2(-60, y), Vector2(120, 3)), Color("54402f"))
 	draw_rect(Rect2(at + Vector2(-70, -76), Vector2(140, 24)), Color("4a3a3a"))
 	draw_rect(Rect2(at + Vector2(-40, -90), Vector2(60, 16)), Color("4a3a3a"))
+	PixelTexture.scatter(self, Rect2(at + Vector2(-60, -73), Vector2(120, 17)), abs(int(at.x * 19.0 + at.y * 23.0)), 12, Color("896250", 0.35), Color("282333", 0.42))
 	draw_rect(Rect2(at + Vector2(-10, -12), Vector2(22, 32)), Color("241c26"))
 	draw_rect(Rect2(at + Vector2(24, -36), Vector2(20, 14)), Color("2c2a3a"))
 	draw_rect(Rect2(at + Vector2(28, -32), Vector2(5, 6)), Color("6b6a80"))
@@ -104,6 +109,7 @@ func _draw_cabin(at: Vector2) -> void:
 func _draw_tower(at: Vector2) -> void:
 	draw_rect(Rect2(at + Vector2(-30, -110), Vector2(60, 125)), Color("2c2230"))
 	draw_rect(Rect2(at + Vector2(-26, -106), Vector2(52, 118)), Color("8a6a4a"))
+	PixelTexture.scatter(self, Rect2(at + Vector2(-22, -98), Vector2(44, 104)), abs(int(at.x * 11.0 + at.y * 37.0)), 22, Color("b28a5e", 0.32), Color("45372f", 0.42))
 	for y in range(-100, 10, 18): draw_rect(Rect2(at + Vector2(-26, y), Vector2(52, 3)), Color("5e4630"))
 	draw_rect(Rect2(at + Vector2(-38, -124), Vector2(76, 20)), Color("6a4430"))
 	draw_rect(Rect2(at + Vector2(-34, -140), Vector2(4, 18)), Color("6a4430"))
@@ -113,6 +119,7 @@ func _draw_tower(at: Vector2) -> void:
 
 func _draw_mine(at: Vector2) -> void:
 	draw_rect(Rect2(at + Vector2(-60, -80), Vector2(120, 66)), Color("3a3240"))
+	PixelTexture.scatter(self, Rect2(at + Vector2(-54, -73), Vector2(108, 49)), abs(int(at.x * 23.0 + at.y * 17.0)), 16, Color("7a7389", 0.34), Color("211d2b", 0.45))
 	draw_rect(Rect2(at + Vector2(-40, -64), Vector2(80, 50)), Color("120e18"))
 	draw_rect(Rect2(at + Vector2(-48, -72), Vector2(10, 60)), Color("7a5236"))
 	draw_rect(Rect2(at + Vector2(38, -72), Vector2(10, 60)), Color("7a5236"))

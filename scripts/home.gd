@@ -1,5 +1,7 @@
 extends Node2D
 
+const PixelTexture := preload("res://scripts/pixel_texture.gd")
+
 var home_level := 1
 var extension_body: StaticBody2D
 var anim := 0.0
@@ -67,6 +69,7 @@ func _draw() -> void:
 	if home_level >= 2:
 		draw_rect(Rect2(88, -14, 74, 84), Color("241b2e"))
 		draw_rect(Rect2(90, -10, 68, 76), Color("c08b5f"))
+		PixelTexture.scatter(self, Rect2(92, -7, 64, 59), 1201, 16, Color("e1b77b", 0.3), Color("684733", 0.28))
 		# Horizontal planks
 		for py in range(-4, 62, 9):
 			draw_rect(Rect2(90, py, 68, 2), Color("a06f47"))
@@ -80,6 +83,7 @@ func _draw() -> void:
 			var ry := -38 + row * 7
 			draw_rect(Rect2(82, ry + 2, 84, 8), Color("241b2e"))
 			draw_rect(Rect2(84, ry, 80, 7), Color("963b49") if row % 2 == 0 else Color("b44e53"))
+			PixelTexture.scatter(self, Rect2(86, ry, 76, 6), 1300 + row, 5, Color("ee9974", 0.38), Color("632d3c", 0.35))
 			for cx in range(88, 158, 12):
 				draw_rect(Rect2(cx, ry + 2, 8, 2), Color("d87462") if (cx + row) % 3 == 0 else Color("6e2e3d"))
 		# Corner timber post & window with flower box
@@ -139,6 +143,7 @@ func _draw() -> void:
 	# Outer wall silhouette & warm plaster/wood siding
 	draw_rect(Rect2(-90, -44, 180, 114), Color("241b2e"))
 	draw_rect(Rect2(-84, -40, 168, 106), Color("cfa070"))
+	PixelTexture.scatter(self, Rect2(-78, -28, 156, 79), 1401, 38, Color("f1c38a", 0.28), Color("805239", 0.28))
 	# Horizontal plank lines
 	for py in range(-32, 54, 8):
 		draw_rect(Rect2(-84, py, 168, 2), Color("b78658"))
@@ -165,6 +170,7 @@ func _draw() -> void:
 		draw_rect(Rect2(-half_w - 4, ry + 2, (half_w + 4) * 2, 8), Color("241b2e"))
 		var base_roof := Color("a83e4a") if row % 2 == 0 else Color("c45252")
 		draw_rect(Rect2(-half_w, ry, half_w * 2, 8), base_roof)
+		PixelTexture.scatter(self, Rect2(-half_w + 4, ry, half_w * 2 - 8, 7), 1500 + row, maxi(2, half_w / 7), Color("f28a70", 0.4), Color("642e43", 0.42))
 		# Crisp shingle texture
 		for col in range(-half_w + 4, half_w - 6, 12):
 			var shade := Color("e27b62") if (int(col / 12) + row) % 3 == 0 else Color("7c3244")

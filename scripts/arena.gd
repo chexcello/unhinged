@@ -60,12 +60,13 @@ func _draw() -> void:
 			var biome := Biomes.biome_at(center)
 			var ground: Array = Biomes.GROUND.get(biome, Biomes.GROUND.grassland)
 			var base: Color = ground[0] if hash_value > 2 else ground[1]
+			var detail_seed: int = abs((tile_x * 374761393 + tile_y * 668265263 + tile_x * tile_y * 1442695041) % 2147483647)
 			if path and biome == "caves":
 				base = Color("4c4658") if hash_value > 2 else Color("443f51")
 			elif path:
-				base = Color("bc8954") if hash_value > 2 else Color("a7774b")
+				base = Color("bd8c57") if hash_value > 2 else Color("b08050")
 			elif ruin:
-				base = Color("636274") if hash_value > 2 else Color("58596a")
+				base = Color("646577") if hash_value > 2 else Color("5b5c6e")
 			draw_rect(Rect2(x, y, TILE, TILE), base)
 			if ruin:
 				draw_rect(Rect2(x + 2, y + 2, 28, 3), Color("858393"))
@@ -80,6 +81,7 @@ func _draw() -> void:
 			elif hash_value == 1:
 				draw_rect(Rect2(x + 8, y + 19, 3, 7), Color("6bb457"))
 				draw_rect(Rect2(x + 18, y + 13, 3, 8), Color("79bd5c"))
+			_draw_surface_speckles(biome, x, y, path, detail_seed)
 	# Distant clearings get small flower marks, keeping the grass from becoming a flat carpet.
 	for i in 480:
 		var flower := Vector2(rng.randi_range(70, WORLD_SIZE.x - 70), rng.randi_range(70, WORLD_SIZE.y - 70))
@@ -169,7 +171,7 @@ func _blocked_by_feature(base_point: Vector2, world_point: Vector2, cave_walls: 
 		[Vector2(900, 420), Vector2(104, 72)],
 		[Vector2(260, 1220), Vector2(104, 68)],
 		[Vector2(940, 1470), Vector2(132, 84)],
-		[Vector2(1960, 390), Vector2(126, 76)],
+		[Vector2(1960, 310), Vector2(126, 76)],
 		[Vector2(2690, 1320), Vector2(112, 74)],
 		[Vector2(670, 420), Vector2(76, 50)],
 		[Vector2(1980, 1510), Vector2(104, 66)],
@@ -205,6 +207,45 @@ func _draw_biome_detail(biome: String, x: int, y: int, hash_value: int) -> void:
 			if hash_value == 0: draw_rect(Rect2(x + 5, y + 8, 14, 6), Color("2e3f4a"))
 			elif hash_value == 3: draw_rect(Rect2(x + 20, y + 18, 3, 6), Color("5b6b45"))
 			elif hash_value == 6: draw_rect(Rect2(x + 9, y + 24, 4, 3), Color("8b6fa6", 0.6))
+
+func _draw_surface_speckles(biome: String, x: int, y: int, path: bool, seed_value: int) -> void:
+	var mark_count := 1 + seed_value % 2
+	for mark in mark_count:
+		var n: int = (seed_value + mark * 104729 + x * 31 + y * 17) % 2147483647
+		var px: int = x + 3 + n % 26
+		var py: int = y + 3 + (n / 17) % 26
+		var width: int = 2 + (n / 7) % 5
+		var height: int = 2 + (n / 13) % 3
+		if path:
+			var pebble := Color("d2a66c") if n % 3 == 0 else Color("956b48")
+			draw_rect(Rect2(px, py, width + 2, 2), pebble)
+			if n % 4 == 0: draw_rect(Rect2(px + 2, py + 2, 3, 2), Color("7b5b43"))
+			continue
+		match biome:
+			"grassland":
+				if n % 13 == 0:
+					var petal := Color("f5d875") if n % 2 == 0 else Color("f08aab")
+					draw_rect(Rect2(px, py + 2, 5, 2), petal)
+					draw_rect(Rect2(px + 2, py, 2, 6), petal)
+					draw_rect(Rect2(px + 2, py + 2, 2, 2), Color("fff0a0"))
+				else:
+					draw_rect(Rect2(px, py, width, height), Color("67a953") if n % 2 == 0 else Color("397940"))
+					if n % 3 == 0: draw_rect(Rect2(px + 2, py - 2, 2, 5), Color("79bd5c"))
+			"forest":
+				draw_rect(Rect2(px, py, width + 1, height), Color("284f35") if n % 2 == 0 else Color("4a8246"))
+				if n % 3 == 0: draw_rect(Rect2(px + 2, py + 2, 3, 2), Color("b3784d"))
+			"mines":
+				draw_rect(Rect2(px, py, width + 1, height), Color("5d5148") if n % 2 == 0 else Color("a08c73"))
+				if n % 4 == 0: draw_rect(Rect2(px + 1, py + 2, 2, 2), Color("c49b68"))
+			"caves":
+				draw_rect(Rect2(px, py, width, height), Color("29283d") if n % 2 == 0 else Color("5d5872"))
+				if n % 9 == 0: draw_rect(Rect2(px + 2, py, 2, 3), Color("78e6d1"))
+			"ruins":
+				draw_rect(Rect2(px, py, width, height), Color("4d6848") if n % 2 == 0 else Color("858166"))
+				if n % 5 == 0: draw_rect(Rect2(px + 2, py + 2, 3, 2), Color("d0ae68"))
+			"gloomfen":
+				draw_rect(Rect2(px, py, width + 1, height + 1), Color("2d3f3d") if n % 2 == 0 else Color("596646"))
+				if n % 7 == 0: draw_rect(Rect2(px + 2, py, 2, 2), Color("9bd98a"))
 
 func _build_collisions() -> void:
 	var walls := get_node("Walls") as StaticBody2D

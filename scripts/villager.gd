@@ -15,6 +15,7 @@ var facing := 1.0
 var marker := ""     # "!" quest available, "?" quest ready to hand in
 var idle_offset := Vector2.ZERO
 var idle_timer := 0.0
+var interaction_time := 0.0
 
 func setup(id: String, center: Vector2) -> void:
 	npc_id = id
@@ -39,6 +40,12 @@ func can_talk() -> bool:
 func is_shop_open() -> bool:
 	return activity == "stall"
 
+func play_interaction(player_position: Vector2) -> void:
+	var toward_player := player_position - global_position
+	if absf(toward_player.x) > 2.0: facing = signf(toward_player.x)
+	interaction_time = 0.62
+	queue_redraw()
+
 func update_schedule(hour: float) -> void:
 	var d := data()
 	var next := "home"
@@ -55,6 +62,7 @@ func update_schedule(hour: float) -> void:
 
 func _process(delta: float) -> void:
 	bob += delta
+	interaction_time = maxf(0.0, interaction_time - delta)
 	idle_timer -= delta
 	if activity == "plaza" and idle_timer <= 0.0:
 		idle_timer = randf_range(2.5, 5.0)
@@ -77,15 +85,24 @@ func _draw() -> void:
 	var hop := absf(sin(bob * 9.0)) * 2.0 if moving else sin(bob * 2.0) * 0.6
 	draw_rect(Rect2(-10, 9, 20, 6), Color(0.12, 0.12, 0.19, 0.45))
 	draw_set_transform(Vector2(0, -hop), 0.0, Vector2(facing, 1.0))
+	var stride := sin(bob * 9.0) * 2.0 if moving else 0.0
+	var working := activity == "stall"
+	var interaction_progress := 1.0 - interaction_time / 0.62
+	var head_nod := sin(interaction_progress * PI) * 2.0 if interaction_time > 0.0 else 0.0
 	var shirt: Color = d.get("shirt", Color("7a6aa0"))
 	var hair: Color = d.get("hair", Color("3a2a2a"))
 	var skin: Color = d.get("skin", Color("f1c39f"))
-	draw_rect(Rect2(-7, -2, 5, 13), Color("2f2b3f"))
-	draw_rect(Rect2(2, -2, 5, 13), Color("2f2b3f"))
+	draw_rect(Rect2(-7, -2 + stride, 5, 13), Color("2f2b3f"))
+	draw_rect(Rect2(2, -2 - stride, 5, 13), Color("2f2b3f"))
+	draw_rect(Rect2(-8, 9 + stride, 6, 3), Color("58434a"))
+	draw_rect(Rect2(2, 9 - stride, 6, 3), Color("58434a"))
+	var arm_swing := sin(bob * (5.0 if working else 9.0)) * (3.0 if working else absf(stride))
+	draw_rect(Rect2(-10, -7 + arm_swing, 3, 10), skin.darkened(0.1))
+	draw_rect(Rect2(7, -7 - arm_swing, 3, 10), skin)
 	draw_rect(Rect2(-9, -8, 18, 12), shirt)
-	draw_rect(Rect2(-6, -16, 12, 9), skin)
-	draw_rect(Rect2(-7, -19, 14, 5), hair)
-	draw_rect(Rect2(1, -13, 2, 2), Color("261c35"))
+	draw_rect(Rect2(-6, -16 - head_nod, 12, 9), skin)
+	draw_rect(Rect2(-7, -19 - head_nod, 14, 5), hair)
+	draw_rect(Rect2(1, -13 - head_nod, 2, 2), Color("261c35"))
 	match npc_id:
 		"bertha":
 			draw_rect(Rect2(-9, -21, 18, 3), Color("d8a6c8"))
@@ -104,6 +121,13 @@ func _draw() -> void:
 		"pip":
 			draw_rect(Rect2(-5, -22, 4, 4), hair)
 			draw_rect(Rect2(8, -10, 3, 14), Color("8a6444"))
+	if interaction_time > 0.0:
+		var wave := sin(interaction_progress * TAU * 1.5) * 2.0
+		draw_rect(Rect2(7, -13 + wave, 4, 8), skin)
+		draw_rect(Rect2(9, -17 + wave, 3, 5), skin.lightened(0.08))
+	elif working:
+		var work_reach := sin(bob * 5.0) * 3.0
+		draw_rect(Rect2(7, -5 + work_reach, 4, 9), skin)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not marker.is_empty():
 		var y := -34.0 - absf(sin(bob * 3.0)) * 3.0

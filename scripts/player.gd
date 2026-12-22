@@ -65,6 +65,13 @@ var orbit_hit_cooldowns: Dictionary = {}
 var tool_swing_time := 0.0
 var tool_swing_direction := Vector2.RIGHT
 var tool_swing_kind := ""
+var animation_clock := 0.0
+var is_sprinting := false
+var weapon_recoil_time := 0.0
+var death_progress := 0.0:
+	set(value):
+		death_progress = value
+		queue_redraw()
 const ARMOR_COLORS := [Color("302d52"), Color("8a5a3a"), Color("c97a45"), Color("9a9cad"), Color("9fb2ff")]
 
 @onready var weapons: Node = $WeaponController
@@ -100,6 +107,9 @@ func _physics_process(delta: float) -> void:
 	_update_orbit_blades(delta)
 	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var sprint_requested := Input.is_action_pressed("sprint") and input_dir.length_squared() > 0.01
+	is_sprinting = sprint_requested and stamina > 0.0
+	animation_clock += delta * (1.0 + (0.45 if is_sprinting else 0.0))
+	weapon_recoil_time = maxf(0.0, weapon_recoil_time - delta)
 	if sprint_requested and dash_time <= 0.0:
 		if stamina > 0.0:
 			stamina = maxf(0.0, stamina - SPRINT_STAMINA_DRAIN * delta)
@@ -139,6 +149,11 @@ func _start_dash(input_dir: Vector2) -> void:
 	stamina_regen_wait = 0.4
 	invulnerable_time = DASH_TIME + 0.10
 	velocity = facing * DASH_SPEED
+	GameAudio.play_sfx(&"dash")
+	var scene := get_tree().current_scene
+	if scene:
+		var fx := scene.get_node_or_null("Effects")
+		if fx: fx.call("spawn_burst", global_position - facing * 10.0, Color("a9eaff"), 7)
 	if dash_blast:
 		for enemy in get_tree().get_nodes_in_group("enemies"):
 			if is_instance_valid(enemy) and global_position.distance_to(enemy.global_position) < 62.0:
@@ -151,6 +166,10 @@ func show_punch(direction: Vector2, is_sword: bool = false) -> void:
 	else:
 		punch_direction = direction.normalized()
 		punch_flash = 0.12
+	queue_redraw()
+
+func show_weapon_attack(_direction: Vector2) -> void:
+	weapon_recoil_time = 0.11
 	queue_redraw()
 
 func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
@@ -168,7 +187,12 @@ func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 	knockback_velocity += impulse if impulse.length_squared() > 0.01 else -facing * 65.0
 	health_changed.emit(health, max_health)
 	damage_taken.emit(reduced)
+	GameAudio.play_sfx(&"hit")
 	if health == 0:
+		GameAudio.play_sfx(&"death")
+		var death_tween := create_tween()
+		death_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		death_tween.tween_property(self, "death_progress", 1.0, 0.46)
 		died.emit()
 	queue_redraw()
 
@@ -250,16 +274,49 @@ func _draw() -> void:
 	draw_rect(Rect2(-12, 8, 24, 7), Color(0.12, 0.12, 0.19, 0.55))
 	var flash := hit_flash > 0.0
 	var jacket: Color = Color("fff4dc") if flash else ARMOR_COLORS[clampi(armor_tier, 0, 4)]
-	draw_rect(Rect2(-9, -3, 6, 15), Color("28263e"))
-	draw_rect(Rect2(3, -3, 6, 15), Color("28263e"))
-	draw_rect(Rect2(-10, -7, 20, 13), jacket)
+	var walk := clampf(velocity.length() / (SPRINT_SPEED if is_sprinting else WALK_SPEED), 0.0, 1.0)
+	var gait_rate := 13.5 if is_sprinting else 11.5
+	var stride := sin(animation_clock * gait_rate) * (3.5 if is_sprinting else 2.5) * walk
+	var body_bob := absf(sin(animation_clock * gait_rate)) * (2.0 if is_sprinting else 1.4) * walk
+	if walk < 0.05: body_bob = sin(animation_clock * 2.2) * 0.45
+	var hurt_shake := sin(animation_clock * 48.0) * 1.5 if hurt_stun > 0.0 else 0.0
+	var facing_scale := -1.0 if facing.x < -0.15 else 1.0
+	var dash_scale := Vector2(1.12, 0.88) if dash_time > 0.0 else Vector2.ONE
+	var fall_scale := 1.0 - death_progress * 0.58
+	draw_set_transform(Vector2(hurt_shake, -body_bob + death_progress * 2.0), death_progress * 1.12, Vector2(facing_scale * dash_scale.x, dash_scale.y * fall_scale))
+	draw_rect(Rect2(-10, -3 + stride, 7, 15), Color("201e35"))
+	draw_rect(Rect2(3, -3 - stride, 7, 15), Color("201e35"))
+	draw_rect(Rect2(-8, -2 + stride, 4, 12), Color("493c50"))
+	draw_rect(Rect2(4, -2 - stride, 4, 12), Color("493c50"))
+	draw_rect(Rect2(-11, -8, 22, 16), Color("201e35"))
+	draw_rect(Rect2(-9, -7, 18, 13), jacket)
+	draw_rect(Rect2(-7, -6, 4, 8), jacket.lightened(0.18))
+	draw_rect(Rect2(4, -5, 3, 8), jacket.darkened(0.16))
+	draw_rect(Rect2(-12, -6 - stride * 0.45, 4, 9), Color("201e35"))
+	draw_rect(Rect2(8, -6 + stride * 0.45, 4, 9), Color("201e35"))
+	draw_rect(Rect2(-11, -5 - stride * 0.45, 3, 7), jacket.darkened(0.1))
+	draw_rect(Rect2(8, -5 + stride * 0.45, 3, 7), jacket.lightened(0.1))
+	draw_rect(Rect2(-7, -8, 14, 3), jacket.lightened(0.24))
+	draw_rect(Rect2(-3, -5, 6, 10), Color("342a43"))
+	draw_rect(Rect2(-2, -4, 4, 8), Color("b18c5a"))
+	draw_rect(Rect2(-8, -14, 16, 12), Color("34243c"))
 	draw_rect(Rect2(-7, -13, 14, 10), Color("f5c7a1"))
-	draw_rect(Rect2(-9, -16, 18, 7), Color("171a30"))
-	draw_rect(Rect2(-10, -12, 4, 7), Color("171a30"))
-	draw_rect(Rect2(6, -11, 3, 5), Color("171a30"))
-	draw_rect(Rect2(-5, -10, 3, 3), Color("261c35"))
-	draw_rect(Rect2(3, -10, 3, 3), Color("261c35"))
-	draw_rect(Rect2(-3, -3, 6, 3), Color("a3496d"))
+	draw_rect(Rect2(-9, -17, 18, 8), Color("171a30"))
+	draw_rect(Rect2(-11, -14, 4, 8), Color("171a30"))
+	draw_rect(Rect2(7, -13, 4, 7), Color("171a30"))
+	draw_rect(Rect2(-7, -17, 14, 3), Color("38324e"))
+	var blinking := fposmod(animation_clock, 4.7) > 4.56
+	if blinking:
+		draw_rect(Rect2(-5, -9, 3, 1), Color("261c35"))
+		draw_rect(Rect2(3, -9, 3, 1), Color("261c35"))
+	else:
+		draw_rect(Rect2(-5, -10, 3, 3), Color("261c35"))
+		draw_rect(Rect2(3, -10, 3, 3), Color("261c35"))
+	draw_rect(Rect2(-4, -6, 8, 2), Color("a3496d"))
+	draw_rect(Rect2(-9, 12 + stride, 8, 3), Color("171a30"))
+	draw_rect(Rect2(1, 12 - stride, 8, 3), Color("171a30"))
+	if death_progress > 0.0:
+		return
 	var aim := (get_global_mouse_position() - global_position).normalized()
 	if aim.length_squared() < 0.01:
 		aim = facing
@@ -272,7 +329,9 @@ func _draw() -> void:
 	if weapon_id in ["sword", "cleaver"] and sword_swing_time > 0.0:
 		var swing_progress := 1.0 - sword_swing_time / SWORD_SWING_DURATION
 		weapon_angle = sword_swing_direction.angle() + lerpf(-1.15, 1.15, swing_progress)
-	draw_set_transform(Vector2(3, -2), weapon_angle, Vector2.ONE)
+	var recoil := clampf(weapon_recoil_time / 0.11, 0.0, 1.0) * 4.0
+	var weapon_offset := Vector2(3, -2) - Vector2(recoil, 0).rotated(weapon_angle)
+	draw_set_transform(weapon_offset, weapon_angle, Vector2.ONE)
 	_draw_weapon_model(weapon_id)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if sword_swing_time > 0.0:
@@ -324,77 +383,163 @@ func _draw_weapon_model(weapon_id: String) -> void:
 	var outline := Color("242039")
 	match weapon_id:
 		"fists":
-			draw_rect(Rect2(-1,-3,10,7),outline)
-			draw_rect(Rect2(1,-2,6,5),Color("f1c39f"))
-			draw_rect(Rect2(6,-3,2,2),Color("ffe0c5"))
-			draw_rect(Rect2(-3,1,4,3),Color("302d52"))
+			draw_rect(Rect2(-2, -4, 13, 10), outline)
+			draw_rect(Rect2(0, -3, 9, 7), Color("a35f59"))
+			draw_rect(Rect2(1, -2, 6, 5), Color("f1c39f"))
+			draw_rect(Rect2(6, -3, 3, 2), Color("ffe0c5"))
+			draw_rect(Rect2(-3, 2, 6, 4), Color("302d52"))
+		"pistol":
+			draw_rect(Rect2(-7, -8, 32, 19), outline)
+			draw_rect(Rect2(-5, -7, 24, 9), Color("465267"))
+			draw_rect(Rect2(-3, -9, 18, 5), Color("9caabd"))
+			draw_rect(Rect2(1, -8, 12, 2), Color("dce5eb"))
+			draw_rect(Rect2(15, -6, 9, 4), Color("758398"))
+			draw_rect(Rect2(22, -5, 5, 3), Color("c9d4db"))
+			draw_rect(Rect2(24, -5, 3, 2), Color("292b3d"))
+			draw_rect(Rect2(4, -4, 8, 2), Color("30374a"))
+			draw_rect(Rect2(-2, 1, 10, 10), outline)
+			draw_colored_polygon(PackedVector2Array([Vector2(0, 1), Vector2(7, 1), Vector2(6, 8), Vector2(3, 10), Vector2(-1, 8)]), Color("795444"))
+			draw_rect(Rect2(1, 2, 2, 5), Color("ae7950"))
+			draw_rect(Rect2(9, 2, 5, 2), Color("b18a5c"))
+			draw_rect(Rect2(-5, -2, 3, 2), Color("d79d61"))
 		"sword":
-			draw_rect(Rect2(-2,-4,23,8),outline)
-			draw_rect(Rect2(2,-2,14,4),Color("cbd0d5"))
-			draw_rect(Rect2(14,-3,7,6),Color("f0eee2"))
-			draw_rect(Rect2(-2,-5,4,10),Color("ab794c"))
+			draw_colored_polygon(PackedVector2Array([Vector2(-1, -6), Vector2(15, -6), Vector2(26, -1), Vector2(15, 5), Vector2(-1, 4)]), outline)
+			draw_colored_polygon(PackedVector2Array([Vector2(3, -3), Vector2(15, -4), Vector2(22, -1), Vector2(15, 2), Vector2(3, 2)]), Color("aebac8"))
+			draw_rect(Rect2(9, -3, 9, 2), Color("edf3eb"))
+			draw_rect(Rect2(-4, -8, 5, 14), outline)
+			draw_rect(Rect2(-3, -6, 3, 10), Color("bd8a50"))
+			draw_rect(Rect2(-7, -2, 10, 3), Color("e1bb6b"))
+			draw_rect(Rect2(-6, -1, 7, 1), Color("fff0a0"))
 		"zapper":
-			draw_rect(Rect2(-2, -5, 20, 11), outline)
-			draw_rect(Rect2(0, -4, 14, 8), Color("317ca4"))
-			draw_rect(Rect2(13, -3, 7, 2), Color("8df4ff"))
-			draw_rect(Rect2(13, 2, 7, 2), Color("8df4ff"))
-			draw_rect(Rect2(4, -2, 5, 4), Color("d4fcff"))
-			draw_rect(Rect2(4, 4, 5, 5), Color("1e3551"))
+			draw_rect(Rect2(-6, -8, 30, 18), outline)
+			draw_rect(Rect2(-4, -6, 22, 10), Color("285477"))
+			draw_rect(Rect2(-2, -9, 15, 5), Color("55c3d5"))
+			draw_rect(Rect2(1, -7, 10, 2), Color("bcffff"))
+			draw_rect(Rect2(15, -5, 10, 3), Color("477b9a"))
+			draw_rect(Rect2(21, -6, 4, 5), Color("8df4ff"))
+			draw_rect(Rect2(-1, -3, 11, 4), Color("1d344e"))
+			draw_rect(Rect2(2, -2, 6, 2), Color("d4fcff"))
+			draw_rect(Rect2(-1, 3, 9, 7), Color("1e3551"))
+			draw_rect(Rect2(1, 4, 5, 4), Color("3385a3"))
+			draw_rect(Rect2(13, 1, 5, 4), Color("bcefff"))
 		"shotgun":
-			draw_rect(Rect2(-5, -5, 23, 12), outline)
-			draw_rect(Rect2(-3, -3, 9, 8), Color("986045"))
-			draw_rect(Rect2(5, -4, 17, 6), Color("d9b27a"))
-			draw_rect(Rect2(19, -3, 5, 4), Color("f6d397"))
-			draw_rect(Rect2(4, 4, 5, 6), Color("50394a"))
+			draw_rect(Rect2(-9, -8, 39, 19), outline)
+			draw_rect(Rect2(-7, -6, 11, 9), Color("925d42"))
+			draw_rect(Rect2(-5, -5, 7, 5), Color("c48752"))
+			draw_rect(Rect2(0, -7, 15, 10), Color("50586b"))
+			draw_rect(Rect2(2, -6, 11, 2), Color("b6c0c6"))
+			draw_rect(Rect2(11, -6, 16, 5), Color("b17b50"))
+			draw_rect(Rect2(12, -8, 16, 5), Color("8996a4"))
+			draw_rect(Rect2(15, -7, 12, 2), Color("d6e0e1"))
+			draw_rect(Rect2(25, -7, 5, 5), Color("424958"))
+			draw_rect(Rect2(28, -6, 2, 3), Color("242b39"))
+			draw_rect(Rect2(12, -1, 11, 2), Color("d2a16b"))
+			draw_rect(Rect2(4, 2, 5, 8), Color("493849"))
+			draw_rect(Rect2(5, 3, 3, 5), Color("a3754c"))
+			draw_rect(Rect2(1, 4, 5, 2), Color("b88253"))
 		"rifle":
-			draw_rect(Rect2(-6, -4, 27, 10), outline)
-			draw_rect(Rect2(-4, -3, 9, 7), Color("527852"))
-			draw_rect(Rect2(4, -4, 19, 5), Color("9bb77c"))
-			draw_rect(Rect2(20, -2, 7, 2), Color("b9d59a"))
-			draw_rect(Rect2(6, 4, 4, 7), Color("344b43"))
+			draw_rect(Rect2(-10, -8, 40, 18), outline)
+			draw_rect(Rect2(-8, -5, 12, 7), Color("52634e"))
+			draw_rect(Rect2(-7, -4, 8, 4), Color("91a06a"))
+			draw_rect(Rect2(1, -7, 19, 10), Color("424c55"))
+			draw_rect(Rect2(3, -6, 14, 3), Color("a5b18a"))
+			draw_rect(Rect2(17, -6, 12, 4), Color("5b6673"))
+			draw_rect(Rect2(23, -5, 8, 2), Color("bbc9b4"))
+			draw_rect(Rect2(28, -5, 3, 3), Color("303642"))
+			draw_rect(Rect2(5, -10, 15, 3), Color("313745"))
+			draw_rect(Rect2(7, -9, 10, 2), Color("8d9b7c"))
+			draw_rect(Rect2(8, 2, 5, 9), Color("293c3b"))
+			draw_rect(Rect2(9, 3, 3, 5), Color("647454"))
+			draw_rect(Rect2(15, 2, 4, 3), Color("c0a266"))
 		"sniper":
-			draw_rect(Rect2(-7, -4, 34, 9), outline)
-			draw_rect(Rect2(-5, -3, 10, 7), Color("5a4b65"))
-			draw_rect(Rect2(5, -3, 24, 4), Color("d8d3df"))
-			draw_rect(Rect2(25, -2, 8, 2), Color("f7f0ff"))
-			draw_rect(Rect2(11, -7, 8, 4), Color("9d8aad"))
-			draw_rect(Rect2(7, 4, 5, 6), Color("44354e"))
+			draw_rect(Rect2(-12, -8, 47, 17), outline)
+			draw_rect(Rect2(-10, -5, 12, 7), Color("58495e"))
+			draw_rect(Rect2(-8, -4, 8, 4), Color("a28769"))
+			draw_rect(Rect2(0, -6, 24, 7), Color("606576"))
+			draw_rect(Rect2(3, -5, 19, 3), Color("c5cad6"))
+			draw_rect(Rect2(21, -5, 13, 3), Color("9ca9bb"))
+			draw_rect(Rect2(31, -6, 5, 5), Color("343a4b"))
+			draw_rect(Rect2(33, -5, 2, 3), Color("d8d3df"))
+			draw_rect(Rect2(8, -11, 12, 5), Color("4a4057"))
+			draw_rect(Rect2(10, -10, 8, 3), Color("a996b3"))
+			draw_rect(Rect2(13, -12, 3, 2), Color("d9cbe8"))
+			draw_rect(Rect2(5, 1, 5, 8), Color("44354e"))
+			draw_rect(Rect2(6, 2, 3, 4), Color("927952"))
 		"rocket":
-			draw_rect(Rect2(-6, -6, 26, 13), outline)
-			draw_rect(Rect2(-4, -4, 18, 9), Color("b65d42"))
-			draw_rect(Rect2(12, -5, 8, 11), Color("e18954"))
-			draw_rect(Rect2(18, -3, 7, 7), Color("ffcc7d"))
-			draw_rect(Rect2(-2, 5, 5, 5), Color("574157"))
+			draw_rect(Rect2(-10, -10, 42, 22), outline)
+			draw_rect(Rect2(-7, -7, 28, 15), Color("74453f"))
+			draw_rect(Rect2(-4, -6, 24, 11), Color("bd654c"))
+			draw_rect(Rect2(1, -8, 16, 3), Color("df8c5c"))
+			draw_rect(Rect2(18, -7, 10, 14), Color("d18a58"))
+			draw_rect(Rect2(22, -5, 8, 10), Color("f2bb6d"))
+			draw_rect(Rect2(28, -4, 4, 8), Color("343846"))
+			draw_rect(Rect2(30, -3, 2, 6), Color("171d28"))
+			draw_rect(Rect2(-8, -9, 6, 6), Color("536779"))
+			draw_rect(Rect2(-9, 5, 7, 6), Color("536779"))
+			draw_rect(Rect2(-5, -7, 6, 2), Color("c5d3d5"))
 		"laser":
-			draw_rect(Rect2(-5, -4, 29, 9), outline)
-			draw_rect(Rect2(-3, -2, 12, 5), Color("734f93"))
-			draw_rect(Rect2(9, -3, 17, 3), Color("ed7fe8"))
-			draw_rect(Rect2(24, -2, 7, 2), Color("ffd9ff"))
-			draw_rect(Rect2(3, 4, 4, 6), Color("49375a"))
+			draw_rect(Rect2(-9, -9, 42, 19), outline)
+			draw_rect(Rect2(-7, -6, 12, 11), Color("544061"))
+			draw_rect(Rect2(-5, -4, 8, 7), Color("9b70b2"))
+			draw_rect(Rect2(3, -7, 19, 10), Color("56446f"))
+			draw_rect(Rect2(5, -6, 15, 5), Color("d85fc8"))
+			draw_rect(Rect2(8, -5, 10, 2), Color("ffd2fb"))
+			draw_rect(Rect2(20, -5, 10, 6), Color("7d5998"))
+			draw_rect(Rect2(28, -5, 5, 6), Color("392d4d"))
+			draw_rect(Rect2(30, -4, 3, 4), Color("ffbaff"))
+			draw_rect(Rect2(2, -10, 13, 3), Color("30283d"))
+			draw_rect(Rect2(5, -9, 8, 2), Color("a28bb6"))
+			draw_rect(Rect2(4, 2, 5, 8), Color("49375a"))
+			draw_rect(Rect2(5, 3, 3, 4), Color("bb8fc7"))
 		"cleaver":
-			draw_rect(Rect2(-2,-6,26,12),outline)
-			draw_rect(Rect2(2,-4,18,8),Color("d6d3de"))
-			draw_rect(Rect2(16,-5,8,10),Color("f4f2fa"))
-			draw_rect(Rect2(-2,-6,4,12),Color("6a4430"))
+			draw_colored_polygon(PackedVector2Array([Vector2(-2, -5), Vector2(13, -5), Vector2(20, -10), Vector2(28, -7), Vector2(25, 4), Vector2(17, 8), Vector2(11, 4), Vector2(-2, 4)]), outline)
+			draw_colored_polygon(PackedVector2Array([Vector2(2, -3), Vector2(13, -3), Vector2(19, -7), Vector2(25, -5), Vector2(22, 2), Vector2(16, 5), Vector2(11, 2), Vector2(2, 2)]), Color("aeb9c7"))
+			draw_rect(Rect2(14, -4, 8, 3), Color("f4f2fa"))
+			draw_rect(Rect2(-4, -7, 5, 13), outline)
+			draw_rect(Rect2(-3, -5, 3, 9), Color("8c5138"))
+			draw_rect(Rect2(-7, -2, 11, 3), Color("dfb966"))
+			draw_rect(Rect2(-6, -1, 8, 1), Color("fff0a0"))
 		"crossbow":
-			draw_rect(Rect2(-4,-6,24,12),outline)
-			draw_rect(Rect2(-2,-2,20,4),Color("8a6444"))
-			draw_rect(Rect2(12,-6,3,12),Color("d6d3de"))
-			draw_rect(Rect2(16,-1,8,2),Color("e8c48a"))
+			draw_rect(Rect2(-9, -5, 31, 12), outline)
+			draw_rect(Rect2(-7, -3, 25, 7), Color("83583f"))
+			draw_rect(Rect2(-5, -2, 17, 3), Color("c08a57"))
+			draw_rect(Rect2(9, -10, 5, 22), outline)
+			draw_rect(Rect2(11, -8, 2, 18), Color("d7dce0"))
+			draw_rect(Rect2(9, -10, 5, 4), Color("9e6d49"))
+			draw_rect(Rect2(9, 8, 5, 4), Color("9e6d49"))
+			draw_rect(Rect2(12, -6, 2, 14), Color("f1dfbd"))
+			draw_rect(Rect2(13, -1, 19, 3), Color("343746"))
+			draw_rect(Rect2(16, -1, 13, 1), Color("e8c48a"))
+			draw_rect(Rect2(1, 4, 5, 7), Color("4e3b40"))
+			draw_rect(Rect2(2, 5, 3, 4), Color("aa754a"))
 		"flamer":
-			draw_rect(Rect2(-5,-5,26,11),outline)
-			draw_rect(Rect2(-3,-3,12,8),Color("c97a45"))
-			draw_rect(Rect2(8,-2,12,4),Color("5d5f73"))
-			draw_rect(Rect2(19,-3,4,6),Color("ff8a3c"))
+			draw_rect(Rect2(-10, -9, 42, 20), outline)
+			draw_rect(Rect2(-8, -6, 13, 12), Color("a9543e"))
+			draw_rect(Rect2(-6, -4, 8, 8), Color("e49a58"))
+			draw_rect(Rect2(3, -7, 16, 11), Color("535d69"))
+			draw_rect(Rect2(6, -6, 11, 3), Color("aab6bd"))
+			draw_rect(Rect2(17, -5, 11, 6), Color("6b7480"))
+			draw_rect(Rect2(25, -6, 6, 8), Color("363b49"))
+			draw_rect(Rect2(27, -4, 5, 4), Color("ff8a3c"))
+			draw_rect(Rect2(28, -3, 3, 2), Color("fff0a3"))
+			draw_rect(Rect2(-6, -9, 13, 3), Color("6b7480"))
+			draw_rect(Rect2(-4, 5, 5, 5), Color("704b39"))
+			draw_rect(Rect2(8, 4, 5, 7), Color("453946"))
 		"wand":
-			draw_rect(Rect2(-2,-3,24,6),outline)
-			draw_rect(Rect2(0,-1,18,2),Color("6d4f7a"))
-			draw_rect(Rect2(17,-5,7,8),Color("c9d4ff"))
-			draw_rect(Rect2(19,-3,3,3),Color("ffffff"))
+			draw_rect(Rect2(-6, -5, 26, 10), outline)
+			draw_rect(Rect2(-4, -2, 21, 4), Color("62436e"))
+			draw_rect(Rect2(-2, -1, 17, 2), Color("b77fd1"))
+			draw_rect(Rect2(4, -4, 3, 8), Color("dfbb77"))
+			draw_rect(Rect2(10, -4, 3, 8), Color("dfbb77"))
+			draw_colored_polygon(PackedVector2Array([Vector2(18, -3), Vector2(22, -9), Vector2(28, -4), Vector2(28, 3), Vector2(22, 8), Vector2(17, 3)]), Color("514779"))
+			draw_colored_polygon(PackedVector2Array([Vector2(20, -3), Vector2(23, -7), Vector2(26, -3), Vector2(26, 2), Vector2(22, 5), Vector2(19, 2)]), Color("c9d4ff"))
+			draw_rect(Rect2(22, -4, 3, 3), Color("ffffff"))
+			draw_rect(Rect2(25, -8, 3, 2), Color("9ef5ff"))
 		"boomerang":
-			draw_rect(Rect2(-5, -5, 20, 10), outline)
-			draw_colored_polygon(PackedVector2Array([Vector2(-2, -3), Vector2(5, -4), Vector2(14, 2), Vector2(12, 5), Vector2(4, 1), Vector2(-1, 4)]), Color("a9bbff"))
-			draw_rect(Rect2(5, -2, 4, 3), Color("e3eaff"))
+			draw_colored_polygon(PackedVector2Array([Vector2(-7, -8), Vector2(1, -8), Vector2(10, -1), Vector2(18, 6), Vector2(13, 10), Vector2(2, 3), Vector2(-4, 5), Vector2(-8, 1), Vector2(-1, -1)]), outline)
+			draw_colored_polygon(PackedVector2Array([Vector2(-4, -5), Vector2(0, -5), Vector2(9, 1), Vector2(14, 6), Vector2(12, 7), Vector2(1, 1), Vector2(-3, 3), Vector2(-5, 1), Vector2(1, -1)]), Color("8da5ed"))
+			draw_rect(Rect2(-3, -4, 4, 2), Color("e3eaff"))
+			draw_rect(Rect2(7, 2, 4, 2), Color("cbd7ff"))
 		_:
 			draw_rect(Rect2(-4, -5, 18, 10), outline)
 			draw_rect(Rect2(-2, -4, 10, 7), Color("aca3bd"))

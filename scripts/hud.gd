@@ -3,6 +3,17 @@ extends Control
 const PixelFrameScript := preload("res://scripts/pixel_frame.gd")
 const WORLD_SIZE := Vector2(4096,3072)
 const WORLD_SCALE := Vector2(4096.0/2880.0,3072.0/1920.0)
+const UI_INK := Color("10151d")
+const UI_PANEL := Color("1a2530")
+const UI_SURFACE := Color("263542")
+const UI_SURFACE_ALT := Color("202c37")
+const UI_HOVER := Color("354957")
+const UI_RAISED := Color("2b3c47")
+const UI_FRAME := Color("748796")
+const UI_GOLD := Color("ffc66d")
+const UI_MINT := Color("8ce0b4")
+const UI_TEXT := Color("f4eddf")
+const UI_MUTED := Color("b7c4c8")
 
 signal upgrade_selected(upgrade: UpgradeData)
 signal craft_selected(weapon_id: StringName)
@@ -30,7 +41,7 @@ const MAP_PONDS := [
 	{"at": Vector2(900, 420), "r": Vector2(104, 72)},
 	{"at": Vector2(260, 1220), "r": Vector2(104, 68)},
 	{"at": Vector2(940, 1470), "r": Vector2(132, 84)},
-	{"at": Vector2(1960, 390), "r": Vector2(126, 76)},
+	{"at": Vector2(1960, 310), "r": Vector2(126, 76)},
 	{"at": Vector2(2690, 1320), "r": Vector2(112, 74)},
 	{"at": Vector2(670, 420), "r": Vector2(76, 50)},
 	{"at": Vector2(1980, 1510), "r": Vector2(104, 66)},
@@ -79,6 +90,7 @@ var main_menu_panel: Control
 var pause_panel: PanelContainer
 var keybinds_panel: PanelContainer
 var reset_panel: PanelContainer
+var settings_panel: PanelContainer
 var game_over_panel: PanelContainer
 var hud_pause_btn: Button
 var hud_keys_btn: Button
@@ -86,7 +98,10 @@ var main_menu_open := false
 var pause_open := false
 var keybinds_open := false
 var reset_open := false
+var settings_open := false
 var reset_context := ""
+var rebind_action := ""
+var rebind_button: Button
 var tutorial_open := false
 var inventory_open := false
 var map_open := false
@@ -102,24 +117,42 @@ func _ready() -> void:
 		push_error("Could not load UNHINGED pixel font: %s" % error_string(font_error))
 	_build_hud_buttons()
 
+func _input(event: InputEvent) -> void:
+	if not rebind_action.is_empty():
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_ESCAPE:
+				_cancel_rebind()
+			elif GameAudio.rebind_action(rebind_action, event):
+				_finish_rebind()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseButton and event.pressed:
+			if GameAudio.rebind_action(rebind_action, event):
+				_finish_rebind()
+			get_viewport().set_input_as_handled()
+			return
+	if settings_open and event.is_action_pressed("ui_cancel"):
+		close_settings()
+		get_viewport().set_input_as_handled()
+
 func _build_hud_buttons() -> void:
-	hud_pause_btn = _make_pixel_button("II PAUSE", Color("241f3f"), Color("b48cff"), 10, Vector2(122, 30))
-	hud_pause_btn.position = Vector2(696, 90)
+	hud_pause_btn = _make_pixel_button("PAUSE", UI_PANEL, Color("b48cff"), 8, Vector2(96, 30))
+	hud_pause_btn.position = Vector2(730, 88)
 	hud_pause_btn.pressed.connect(func(): pause_requested.emit())
 	add_child(hud_pause_btn)
-	hud_keys_btn = _make_pixel_button("? KEYS", Color("241f3f"), Color("83d5bd"), 10, Vector2(122, 30))
-	hud_keys_btn.position = Vector2(826, 90)
+	hud_keys_btn = _make_pixel_button("KEYS", UI_PANEL, UI_MINT, 8, Vector2(104, 30))
+	hud_keys_btn.position = Vector2(844, 88)
 	hud_keys_btn.pressed.connect(func(): keybinds_requested.emit())
 	add_child(hud_keys_btn)
 
 func _update_hud_button_visibility() -> void:
 	if not is_instance_valid(hud_pause_btn) or not is_instance_valid(hud_keys_btn): return
-	var blocked := main_menu_open or ended or tutorial_open or pause_open or keybinds_open or reset_open or inventory_open or map_open or journal_page > 0 or not current_menu.is_empty() or is_instance_valid(choice_panel) or is_instance_valid(craft_panel)
+	var blocked := main_menu_open or ended or tutorial_open or pause_open or keybinds_open or reset_open or settings_open or inventory_open or map_open or journal_page > 0 or not current_menu.is_empty() or is_instance_valid(choice_panel) or is_instance_valid(craft_panel)
 	hud_pause_btn.visible = not blocked
 	hud_keys_btn.visible = not blocked
 	var countdown := int(world_info.get("countdown", -1))
 	var show_warn := countdown >= 0 and not bool(world_info.get("in_home", false))
-	var btn_y := 120.0 if show_warn else 90.0
+	var btn_y := 118.0 if show_warn else 88.0
 	hud_pause_btn.position.y = btn_y
 	hud_keys_btn.position.y = btn_y
 
@@ -204,72 +237,72 @@ func set_nearby_treasure(prompt: String) -> void:
 func show_upgrade_choices(options: Array[UpgradeData]) -> void:
 	if is_instance_valid(choice_panel): choice_panel.queue_free()
 	choice_panel = PanelContainer.new()
-	choice_panel.position = Vector2(160, 78)
-	choice_panel.size = Vector2(640, 384)
+	choice_panel.position = Vector2(120, 70)
+	choice_panel.size = Vector2(720, 400)
 	choice_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("211d39")
+	panel_style.bg_color = UI_PANEL
 	panel_style.border_color = Color("ad81f5")
 	panel_style.set_border_width_all(0)
 	panel_style.set_corner_radius_all(0)
-	panel_style.content_margin_left = 18.0
-	panel_style.content_margin_right = 18.0
-	panel_style.content_margin_top = 18.0
-	panel_style.content_margin_bottom = 18.0
+	panel_style.content_margin_left = 44.0
+	panel_style.content_margin_right = 44.0
+	panel_style.content_margin_top = 20.0
+	panel_style.content_margin_bottom = 20.0
 	choice_panel.add_theme_stylebox_override("panel", panel_style)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
+	content.add_theme_constant_override("separation", 16)
 	choice_panel.add_child(content)
 	var title := Label.new()
 	title.text = "LEVEL UP!  CHOOSE ONE UPGRADE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.custom_minimum_size.y = 30.0
+	title.custom_minimum_size.y = 34.0
 	title.add_theme_color_override("font_color", Color("e3bdff"))
 	title.add_theme_font_override("font", pixel_font)
-	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_font_size_override("font_size", 10)
 	content.add_child(title)
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 292.0
-	row.add_theme_constant_override("separation", 12)
+	row.custom_minimum_size.y = 300.0
+	row.add_theme_constant_override("separation", 16)
 	content.add_child(row)
 	for upgrade in options:
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(185, 292)
+		button.custom_minimum_size = Vector2(190, 300)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		var button_style := StyleBoxFlat.new()
-		button_style.bg_color = Color("342a55")
+		button_style.bg_color = UI_SURFACE
 		button_style.border_color = upgrade.icon_color
 		button_style.set_border_width_all(0)
 		button_style.set_corner_radius_all(0)
-		button_style.content_margin_left = 12.0
-		button_style.content_margin_right = 12.0
+		button_style.content_margin_left = 16.0
+		button_style.content_margin_right = 16.0
 		button_style.content_margin_top = 12.0
 		button_style.content_margin_bottom = 12.0
 		button.add_theme_stylebox_override("normal", button_style)
 		var hover_style := button_style.duplicate() as StyleBoxFlat
-		hover_style.bg_color = Color("4b3a72")
+		hover_style.bg_color = UI_HOVER
 		button.add_theme_stylebox_override("hover", hover_style)
 		button.add_theme_stylebox_override("pressed", hover_style)
 		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var card := VBoxContainer.new()
 		card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		card.offset_left = 14.0
-		card.offset_top = 14.0
-		card.offset_right = -14.0
-		card.offset_bottom = -14.0
-		card.add_theme_constant_override("separation", 9)
+		card.offset_left = 20.0
+		card.offset_top = 16.0
+		card.offset_right = -20.0
+		card.offset_bottom = -16.0
+		card.add_theme_constant_override("separation", 12)
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var heading := Label.new()
 		heading.text = upgrade.display_name.to_upper()
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		heading.custom_minimum_size.y = 50.0
+		heading.custom_minimum_size.y = 56.0
 		heading.add_theme_font_override("font", pixel_font)
-		heading.add_theme_font_size_override("font_size", 13)
+		heading.add_theme_font_size_override("font_size", 10)
 		heading.add_theme_color_override("font_color", Color("fff2be"))
 		card.add_child(heading)
 		var divider := ColorRect.new()
@@ -283,7 +316,7 @@ func show_upgrade_choices(options: Array[UpgradeData]) -> void:
 		description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		description.add_theme_font_override("font", pixel_font)
-		description.add_theme_font_size_override("font_size", 11)
+		description.add_theme_font_size_override("font_size", 9)
 		description.add_theme_color_override("font_color", Color("f1eaff"))
 		card.add_child(description)
 		var call_to_action := Label.new()
@@ -315,55 +348,57 @@ func close_upgrade_choices() -> void:
 func show_craft_choices(options: Array[Dictionary], scrap: int, crystals: int) -> void:
 	close_craft_choices()
 	craft_panel = PanelContainer.new()
-	craft_panel.position = Vector2(180, 124)
-	craft_panel.size = Vector2(600, 316)
+	craft_panel.position = Vector2(160, 94)
+	craft_panel.size = Vector2(640, 352)
 	craft_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("211d39")
+	style.bg_color = UI_PANEL
 	style.border_color = Color("d2ae68")
 	style.set_border_width_all(0)
-	style.content_margin_left = 18.0
-	style.content_margin_right = 18.0
-	style.content_margin_top = 16.0
-	style.content_margin_bottom = 16.0
+	style.content_margin_left = 22.0
+	style.content_margin_right = 22.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 20.0
 	craft_panel.add_theme_stylebox_override("panel", style)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 12)
 	craft_panel.add_child(column)
 	var title := Label.new()
 	title.text = "HOME WORKBENCH  -  SCRAP %d  CRYSTALS %d" % [scrap, crystals]
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", pixel_font)
-	title.add_theme_font_size_override("font_size", 11)
+	title.add_theme_font_size_override("font_size", 10)
 	title.add_theme_color_override("font_color", Color("ffe6a1"))
 	column.add_child(title)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 218)
+	scroll.custom_minimum_size = Vector2(0, 250)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
 	var craft_rows := VBoxContainer.new()
-	craft_rows.add_theme_constant_override("separation", 5)
+	craft_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	craft_rows.add_theme_constant_override("separation", 12)
 	scroll.add_child(craft_rows)
 	for item in options:
 		var button := Button.new()
-		button.custom_minimum_size.y = 54.0
+		button.custom_minimum_size.y = 60.0
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.disabled = not bool(item.ready)
 		var cost_text: String = str(item.recipe) if item.has("recipe") else "%d SCRAP  %d CRYSTALS" % [int(item.scrap), int(item.crystals)]
 		button.text = ""
 		var row_style := StyleBoxFlat.new()
-		row_style.bg_color = Color("342a55")
+		row_style.bg_color = UI_SURFACE
 		row_style.set_border_width_all(0)
 		row_style.set_corner_radius_all(0)
 		row_style.content_margin_left = 12.0
 		row_style.content_margin_right = 12.0
-		row_style.content_margin_top = 7.0
-		row_style.content_margin_bottom = 7.0
+		row_style.content_margin_top = 10.0
+		row_style.content_margin_bottom = 10.0
 		button.add_theme_stylebox_override("normal",row_style)
 		var hover_row := row_style.duplicate() as StyleBoxFlat
-		hover_row.bg_color = Color("4a3b78")
+		hover_row.bg_color = UI_HOVER
 		var disabled_row := row_style.duplicate() as StyleBoxFlat
-		disabled_row.bg_color = Color("26203c")
+		disabled_row.bg_color = UI_SURFACE_ALT.darkened(0.18)
 		button.add_theme_stylebox_override("hover",hover_row)
 		button.add_theme_stylebox_override("pressed",hover_row)
 		button.add_theme_stylebox_override("disabled",disabled_row)
@@ -376,9 +411,9 @@ func show_craft_choices(options: Array[Dictionary], scrap: int, crystals: int) -
 		var row_content := VBoxContainer.new()
 		row_content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row_content.offset_left = 14.0
-		row_content.offset_top = 8.0
+		row_content.offset_top = 10.0
 		row_content.offset_right = -14.0
-		row_content.offset_bottom = -8.0
+		row_content.offset_bottom = -10.0
 		row_content.add_theme_constant_override("separation", 2)
 		row_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var item_label := Label.new()
@@ -423,26 +458,26 @@ func show_tutorial() -> void:
 	if is_instance_valid(tutorial_panel): tutorial_panel.queue_free()
 	tutorial_open = true
 	tutorial_panel = PanelContainer.new()
-	tutorial_panel.position = Vector2(140,48)
-	tutorial_panel.size = Vector2(680,444)
+	tutorial_panel.position = Vector2(120,40)
+	tutorial_panel.size = Vector2(720,460)
 	tutorial_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("211d39")
+	style.bg_color = UI_PANEL
 	style.set_border_width_all(0)
-	style.content_margin_left = 24.0
-	style.content_margin_right = 24.0
-	style.content_margin_top = 20.0
-	style.content_margin_bottom = 20.0
+	style.content_margin_left = 28.0
+	style.content_margin_right = 28.0
+	style.content_margin_top = 24.0
+	style.content_margin_bottom = 24.0
 	tutorial_panel.add_theme_stylebox_override("panel",style)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation",6)
+	column.add_theme_constant_override("separation",8)
 	tutorial_panel.add_child(column)
 	var title := Label.new()
 	title.text = "WELCOME TO GREENHOLLOW"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.custom_minimum_size.y = 34
 	title.add_theme_font_override("font",pixel_font)
-	title.add_theme_font_size_override("font_size",14)
+	title.add_theme_font_size_override("font_size",10)
 	title.add_theme_color_override("font_color",Color("ffe6a1"))
 	column.add_child(title)
 	var intro := Label.new()
@@ -482,7 +517,13 @@ func show_game_over(kill_count: int, experience: int) -> void:
 	kills = kill_count
 	xp_total = experience
 	if is_instance_valid(game_over_panel): game_over_panel.queue_free()
-	game_over_panel = _make_pixel_panel(Color("19152e"), Color("ff6f8f"), Vector2(480, 248), Vector2(240, 146))
+	game_over_panel = _make_pixel_panel(UI_PANEL, Color("ff6f8f"), Vector2(480, 248), Vector2(240, 146))
+	var game_over_style := game_over_panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	game_over_style.content_margin_left = 32.0
+	game_over_style.content_margin_right = 32.0
+	game_over_style.content_margin_top = 28.0
+	game_over_style.content_margin_bottom = 28.0
+	game_over_panel.add_theme_stylebox_override("panel", game_over_style)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	game_over_panel.add_child(col)
@@ -494,7 +535,7 @@ func show_game_over(kill_count: int, experience: int) -> void:
 	var respawn_btn := _make_pixel_button("WAKE UP AT HOME  [SPACE]", Color("4a3269"), Color("ffe6a1"), 11, Vector2(0, 38))
 	respawn_btn.pressed.connect(func(): respawn_requested.emit())
 	col.add_child(respawn_btn)
-	var menu_btn := _make_pixel_button("MAIN MENU", Color("2d264a"), Color("b48cff"), 10, Vector2(0, 32))
+	var menu_btn := _make_pixel_button("MAIN MENU", UI_SURFACE_ALT, Color("a99be6"), 10, Vector2(0, 32))
 	menu_btn.pressed.connect(func(): main_menu_requested.emit())
 	col.add_child(menu_btn)
 	add_child(game_over_panel)
@@ -509,6 +550,7 @@ func clear_game_over() -> void:
 	queue_redraw()
 
 func show_main_menu(has_save: bool, summary: String = "") -> void:
+	close_settings()
 	close_main_menu()
 	close_pause_menu()
 	close_keybinds()
@@ -517,51 +559,92 @@ func show_main_menu(has_save: bool, summary: String = "") -> void:
 	main_menu_panel = Control.new()
 	main_menu_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	main_menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	# Subtle dark vignette tint over the live pixel-art world.
 	var bg := ColorRect.new()
-	bg.color = Color(0.035, 0.025, 0.07, 0.56)
+	bg.color = Color(0.035, 0.055, 0.07, 0.78)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	main_menu_panel.add_child(bg)
-	# Center card
-	var card := _make_pixel_panel(Color("19152e"), Color("d2ae68"), Vector2(468, 436), Vector2(246, 52))
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	card.add_child(col)
-	# Title logo block
+	var card_size := Vector2(720, 380)
+	var card := _make_pixel_panel(UI_PANEL, UI_GOLD, card_size, Vector2.ZERO)
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -card_size.x * 0.5
+	card.offset_top = -card_size.y * 0.5
+	card.offset_right = card_size.x * 0.5
+	card.offset_bottom = card_size.y * 0.5
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 28)
+	card.add_child(layout)
+
+	var brand := VBoxContainer.new()
+	brand.custom_minimum_size.x = 270
+	brand.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	brand.add_theme_constant_override("separation", 10)
+	layout.add_child(brand)
+	var edition := _make_label("A WILD LITTLE SURVIVAL", 8, UI_MINT, HORIZONTAL_ALIGNMENT_LEFT)
+	brand.add_child(edition)
 	var logo_box := PanelContainer.new()
 	var logo_style := StyleBoxFlat.new()
-	logo_style.bg_color = Color("282047")
+	logo_style.bg_color = UI_RAISED
+	logo_style.set_border_width_all(0)
 	logo_style.content_margin_left = 18
 	logo_style.content_margin_right = 18
-	logo_style.content_margin_top = 14
-	logo_style.content_margin_bottom = 14
+	logo_style.content_margin_top = 28
+	logo_style.content_margin_bottom = 28
 	logo_box.add_theme_stylebox_override("panel", logo_style)
+	logo_box.custom_minimum_size.y = 144
 	var logo_col := VBoxContainer.new()
-	logo_col.add_theme_constant_override("separation", 4)
+	logo_col.add_theme_constant_override("separation", 14)
+	logo_col.add_child(_make_label("UNHINGED", 22, UI_GOLD))
+	logo_col.add_child(_make_label("COZY DAYS.\nCHAOTIC NIGHTS.", 10, UI_TEXT))
 	logo_box.add_child(logo_col)
-	logo_col.add_child(_make_label("UNHINGED", 22, Color("ffcf72")))
-	logo_col.add_child(_make_label("COZY DAYS. CHAOTIC NIGHTS.", 9, Color("e3bdff")))
-	_attach_pixel_frame(logo_box, Color("ad81f5"))
-	col.add_child(logo_box)
+	_attach_pixel_frame(logo_box, UI_MINT)
+	brand.add_child(logo_box)
+	brand.add_child(_make_label("Home in Greenhollow.\nGather. Build. Survive.", 8, UI_MUTED))
 	if has_save and not summary.is_empty():
-		col.add_child(_make_label(summary, 9, Color("8be9ad")))
+		var save_card := _make_pixel_panel(UI_SURFACE_ALT, UI_MINT, Vector2.ZERO, Vector2.ZERO)
+		var save_style := save_card.get_theme_stylebox("panel") as StyleBoxFlat
+		save_style.content_margin_left = 12.0
+		save_style.content_margin_right = 12.0
+		save_style.content_margin_top = 8.0
+		save_style.content_margin_bottom = 8.0
+		save_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		save_card.add_child(_make_label(summary, 8, UI_MINT))
+		brand.add_child(save_card)
 	else:
-		col.add_child(_make_label("GATHER, BUILD, FARM & SURVIVE THE NIGHT", 8, Color("c4b8dc")))
-	var play_btn := _make_pixel_button("CONTINUE GAME" if has_save else "PLAY GAME", Color("3e6648"), Color("8be9ad"), 12, Vector2(0, 42))
+		var features := _make_label("GATHER  /  FARM  /  BUILD\nEXPLORE  /  SURVIVE", 8, UI_MUTED)
+		brand.add_child(features)
+	var controls_hint := _make_label("WASD MOVE  /  LMB ATTACK\nE INTERACT  /  I BAG", 7, Color("91a2ae"))
+	controls_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	controls_hint.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	brand.add_child(controls_hint)
+
+	var actions := VBoxContainer.new()
+	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	actions.add_theme_constant_override("separation", 10)
+	layout.add_child(actions)
+	actions.add_child(_make_label("YOUR STORY", 10, UI_GOLD, HORIZONTAL_ALIGNMENT_LEFT))
+	actions.add_child(_make_label("Build a home before the sun goes down.", 8, UI_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	var play_btn := _make_pixel_button("CONTINUE JOURNEY" if has_save else "BEGIN YOUR JOURNEY", Color("315740"), UI_MINT, 11, Vector2(0, 48))
 	play_btn.pressed.connect(func(): play_requested.emit())
-	col.add_child(play_btn)
+	actions.add_child(play_btn)
 	if has_save:
-		var new_btn := _make_pixel_button("NEW GAME", Color("342a55"), Color("ffe6a1"), 11, Vector2(0, 34))
+		var new_btn := _make_pixel_button("START A NEW WORLD", UI_SURFACE, UI_GOLD, 9, Vector2(0, 38))
 		new_btn.pressed.connect(func(): new_game_requested.emit())
-		col.add_child(new_btn)
-	var keys_btn := _make_pixel_button("KEYBINDS  [K]", Color("2c2f55"), Color("83d5bd"), 11, Vector2(0, 34))
+		actions.add_child(new_btn)
+	var keys_btn := _make_pixel_button("CONTROLS & KEYBINDS  [K]", UI_SURFACE_ALT, UI_MINT, 9, Vector2(0, 38))
 	keys_btn.pressed.connect(func(): keybinds_requested.emit())
-	col.add_child(keys_btn)
-	var reset_btn := _make_pixel_button("RESET PROGRESS", Color("4d2336"), Color("ff779b"), 11, Vector2(0, 34))
+	actions.add_child(keys_btn)
+	var settings_btn := _make_pixel_button("SETTINGS", UI_SURFACE_ALT, UI_GOLD, 9, Vector2(0, 38))
+	settings_btn.pressed.connect(show_settings)
+	actions.add_child(settings_btn)
+	var reset_btn := _make_pixel_button("RESET WORLD", Color("482b37"), Color("ff8a86"), 9, Vector2(0, 38))
 	reset_btn.disabled = not has_save
 	reset_btn.pressed.connect(func(): reset_requested.emit())
-	col.add_child(reset_btn)
-	col.add_child(_make_label("SAVED LOCALLY PER PLAYER", 7, Color("9c91b4")))
+	actions.add_child(reset_btn)
+	var footer := _make_label("PROGRESS SAVES LOCALLY", 7, Color("91a2ae"))
+	footer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	footer.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	actions.add_child(footer)
 	main_menu_panel.add_child(card)
 	add_child(main_menu_panel)
 	_update_hud_button_visibility()
@@ -569,6 +652,7 @@ func show_main_menu(has_save: bool, summary: String = "") -> void:
 
 func close_main_menu() -> void:
 	main_menu_open = false
+	close_settings()
 	if is_instance_valid(main_menu_panel): main_menu_panel.queue_free()
 	main_menu_panel = null
 	_update_hud_button_visibility()
@@ -577,30 +661,125 @@ func close_main_menu() -> void:
 func show_pause_menu() -> void:
 	close_pause_menu()
 	pause_open = true
-	pause_panel = _make_pixel_panel(Color("19152e"), Color("ad81f5"), Vector2(368, 366), Vector2(296, 87))
+	pause_panel = _make_pixel_panel(UI_PANEL, Color("ad81f5"), Vector2(400, 420), Vector2(280, 60), false)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 9)
+	col.add_theme_constant_override("separation", 12)
 	pause_panel.add_child(col)
 	col.add_child(_make_label("PAUSED", 16, Color("ffe6a1")))
 	col.add_child(_make_label("DAY %d  |  LEVEL %d  |  KILLS %d" % [int(world_info.get("day", 1)), level, kills], 8, Color("c4b8dc")))
-	var resume_btn := _make_pixel_button("RESUME  [ESC]", Color("3e6648"), Color("8be9ad"), 12, Vector2(0, 36))
+	var resume_btn := _make_pixel_button("RESUME  [ESC]", Color("315740"), Color("8be9ad"), 12, Vector2(0, 40))
 	resume_btn.pressed.connect(func(): resume_requested.emit())
 	col.add_child(resume_btn)
-	var keys_btn := _make_pixel_button("KEYBINDS  [K]", Color("2c2f55"), Color("83d5bd"), 11, Vector2(0, 34))
+	var keys_btn := _make_pixel_button("KEYBINDS  [K]", UI_SURFACE_ALT, UI_MINT, 11, Vector2(0, 38))
 	keys_btn.pressed.connect(func(): keybinds_requested.emit())
 	col.add_child(keys_btn)
-	var save_btn := _make_pixel_button("SAVE GAME", Color("342a55"), Color("ffe6a1"), 11, Vector2(0, 34))
+	var settings_btn := _make_pixel_button("SETTINGS", UI_SURFACE_ALT, UI_GOLD, 11, Vector2(0, 38))
+	settings_btn.pressed.connect(show_settings)
+	col.add_child(settings_btn)
+	var save_btn := _make_pixel_button("SAVE GAME", UI_SURFACE, UI_GOLD, 11, Vector2(0, 38))
 	save_btn.pressed.connect(func(): save_requested.emit())
 	col.add_child(save_btn)
-	var reset_btn := _make_pixel_button("RESET PROGRESS", Color("4d2336"), Color("ff779b"), 11, Vector2(0, 34))
+	var reset_btn := _make_pixel_button("RESET PROGRESS", Color("482b37"), Color("ff779b"), 11, Vector2(0, 38))
 	reset_btn.pressed.connect(func(): reset_requested.emit())
 	col.add_child(reset_btn)
-	var menu_btn := _make_pixel_button("MAIN MENU", Color("2d264a"), Color("b48cff"), 11, Vector2(0, 34))
+	var menu_btn := _make_pixel_button("MAIN MENU", UI_SURFACE_ALT, Color("a99be6"), 11, Vector2(0, 38))
 	menu_btn.pressed.connect(func(): main_menu_requested.emit())
 	col.add_child(menu_btn)
 	add_child(pause_panel)
 	_update_hud_button_visibility()
 	queue_redraw()
+
+func show_settings() -> void:
+	if is_instance_valid(settings_panel):
+		close_settings()
+		return
+	settings_open = true
+	settings_panel = _make_pixel_panel(UI_PANEL, UI_MINT, Vector2(560, 428), Vector2(200, 56))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	settings_panel.add_child(col)
+	col.add_child(_make_label("SETTINGS", 14, UI_GOLD))
+	col.add_child(_make_label("AUDIO", 9, UI_MINT, HORIZONTAL_ALIGNMENT_LEFT))
+	_add_settings_slider(col, "MASTER VOLUME", "master")
+	_add_settings_slider(col, "MUSIC VOLUME", "music")
+	_add_settings_slider(col, "SOUND EFFECTS", "sfx")
+	_add_settings_slider(col, "AMBIENCE", "ambience")
+	col.add_child(_make_label("DISPLAY", 9, UI_MINT, HORIZONTAL_ALIGNMENT_LEFT))
+	var display_row := HBoxContainer.new()
+	display_row.add_theme_constant_override("separation", 12)
+	var resolution_label := _make_label("WINDOW SIZE", 8, UI_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	resolution_label.custom_minimum_size.x = 180
+	display_row.add_child(resolution_label)
+	var resolution := OptionButton.new()
+	resolution.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resolution.add_theme_font_override("font", pixel_font)
+	resolution.add_theme_font_size_override("font_size", 8)
+	var sizes: Array[Vector2i] = [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
+	var selected_size := 1
+	for i in sizes.size():
+		var size := sizes[i]
+		resolution.add_item("%d x %d" % [size.x, size.y])
+		resolution.set_item_metadata(i, size)
+		if size.x == int(GameAudio.get_setting("width")) and size.y == int(GameAudio.get_setting("height")):
+			selected_size = i
+	resolution.select(selected_size)
+	resolution.item_selected.connect(func(index: int):
+		var chosen: Vector2i = resolution.get_item_metadata(index)
+		GameAudio.set_resolution(chosen.x, chosen.y)
+	)
+	display_row.add_child(resolution)
+	col.add_child(display_row)
+	var toggles := HBoxContainer.new()
+	toggles.add_theme_constant_override("separation", 18)
+	var fullscreen_toggle := CheckButton.new()
+	fullscreen_toggle.text = "FULLSCREEN"
+	fullscreen_toggle.button_pressed = bool(GameAudio.get_setting("fullscreen"))
+	fullscreen_toggle.add_theme_font_override("font", pixel_font)
+	fullscreen_toggle.add_theme_font_size_override("font_size", 8)
+	fullscreen_toggle.toggled.connect(func(enabled: bool): GameAudio.set_fullscreen(enabled))
+	toggles.add_child(fullscreen_toggle)
+	var vsync_toggle := CheckButton.new()
+	vsync_toggle.text = "VSYNC"
+	vsync_toggle.button_pressed = bool(GameAudio.get_setting("vsync"))
+	vsync_toggle.add_theme_font_override("font", pixel_font)
+	vsync_toggle.add_theme_font_size_override("font_size", 8)
+	vsync_toggle.toggled.connect(func(enabled: bool): GameAudio.set_vsync(enabled))
+	toggles.add_child(vsync_toggle)
+	col.add_child(toggles)
+	var close_btn := _make_pixel_button("CLOSE  [ESC]", UI_SURFACE, UI_MINT, 10, Vector2(0, 36))
+	close_btn.pressed.connect(close_settings)
+	col.add_child(close_btn)
+	add_child(settings_panel)
+	_update_hud_button_visibility()
+
+func _add_settings_slider(parent: VBoxContainer, title: String, setting: String) -> void:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 30
+	row.add_theme_constant_override("separation", 10)
+	var label := _make_label(title, 8, UI_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	label.custom_minimum_size.x = 180
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 5
+	slider.value = float(GameAudio.get_setting(setting)) * 100.0
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(slider)
+	var percent := _make_label("%d%%" % int(slider.value), 8, UI_GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	percent.custom_minimum_size.x = 44
+	row.add_child(percent)
+	slider.value_changed.connect(func(value: float):
+		percent.text = "%d%%" % int(value)
+		GameAudio.set_volume(setting, value / 100.0)
+	)
+	parent.add_child(row)
+
+func close_settings() -> void:
+	settings_open = false
+	if is_instance_valid(settings_panel): settings_panel.queue_free()
+	settings_panel = null
+	_update_hud_button_visibility()
 
 func close_pause_menu() -> void:
 	pause_open = false
@@ -612,75 +791,103 @@ func close_pause_menu() -> void:
 func show_keybinds() -> void:
 	close_keybinds()
 	keybinds_open = true
-	keybinds_panel = _make_pixel_panel(Color("19152e"), Color("83d5bd"), Vector2(760, 448), Vector2(100, 46))
+	keybinds_panel = _make_pixel_panel(UI_PANEL, UI_MINT, Vector2(760, 474), Vector2(100, 32))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	keybinds_panel.add_child(col)
 	col.add_child(_make_label("KEYBINDS & CONTROLS", 14, Color("ffe6a1")))
+	col.add_child(_make_label("CLICK A BINDING, THEN PRESS A KEY OR MOUSE BUTTON. ESC CANCELS.", 7, UI_MUTED))
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 14)
+	cols.add_theme_constant_override("separation", 16)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(cols)
-	var left_groups := [
-		["MOVEMENT & COMBAT", [
-			["WASD / ARROWS", "MOVE"],
-			["SHIFT", "SPRINT"],
-			["SPACE", "DASH / RESPAWN"],
-			["LEFT CLICK", "ATTACK / FIRE"],
-			["Q", "NEXT WEAPON"],
-			["1 - 8", "SELECT WEAPON"],
-			["R", "RELOAD WEAPON"],
-		]],
+	var left_actions := [
+		["move_up", "MOVE UP"], ["move_down", "MOVE DOWN"], ["move_left", "MOVE LEFT"],
+		["move_right", "MOVE RIGHT"], ["sprint", "SPRINT"], ["dash", "DASH"],
+		["fire", "ATTACK"], ["use_tool", "USE TOOL"], ["interact", "INTERACT"],
+		["eat", "EAT FOOD"], ["build_mode", "BUILD MODE"], ["craft_menu", "CRAFTING"],
+		["cycle_seed", "CYCLE SEEDS"],
 	]
-	var right_groups := [
-		["WORLD & MENUS", [
-			["RIGHT CLICK", "USE TOOL / FISH"],
-			["E", "INTERACT / HARVEST"],
-			["F", "EAT FOOD"],
-			["T", "CYCLE SEEDS"],
-			["B", "BUILD MODE (Q/R/LMB/RMB)"],
-			["C", "POCKET CRAFTING"],
-			["I / M / J", "BAG / MAP / JOURNAL"],
-			["K / ESC", "KEYBINDS / PAUSE"],
-		]],
+	var right_actions := [
+		["switch_weapon", "NEXT WEAPON"], ["reload", "RELOAD"],
+		["weapon_1", "WEAPON SLOT 1"], ["weapon_2", "WEAPON SLOT 2"],
+		["weapon_3", "WEAPON SLOT 3"], ["weapon_4", "WEAPON SLOT 4"],
+		["weapon_5", "WEAPON SLOT 5"], ["weapon_6", "WEAPON SLOT 6"],
+		["weapon_7", "WEAPON SLOT 7"], ["weapon_8", "WEAPON SLOT 8"],
+		["inventory", "INVENTORY"], ["map", "MAP"], ["journal", "JOURNAL"],
+		["keybinds", "KEYBINDS"], ["ui_cancel", "PAUSE / BACK"],
 	]
-	for group_list in [left_groups, right_groups]:
-		var box := VBoxContainer.new()
-		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_theme_constant_override("separation", 4)
-		cols.add_child(box)
-		for g in group_list:
-			box.add_child(_make_label(str(g[0]), 10, Color("83d5bd"), HORIZONTAL_ALIGNMENT_LEFT))
-			for pair in g[1]:
-				var row_panel := PanelContainer.new()
-				var rs := StyleBoxFlat.new()
-				rs.bg_color = Color("2a2346")
-				rs.content_margin_left = 12
-				rs.content_margin_right = 12
-				rs.content_margin_top = 7
-				rs.content_margin_bottom = 7
-				row_panel.add_theme_stylebox_override("panel", rs)
-				var hb := HBoxContainer.new()
-				hb.add_theme_constant_override("separation", 8)
-				var k_lbl := _make_label(str(pair[0]), 9, Color("ffe6a1"), HORIZONTAL_ALIGNMENT_LEFT)
-				k_lbl.custom_minimum_size.x = 146
-				k_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-				hb.add_child(k_lbl)
-				var d_lbl := _make_label(str(pair[1]), 8, Color("eee6ff"), HORIZONTAL_ALIGNMENT_RIGHT)
-				d_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				hb.add_child(d_lbl)
-				row_panel.add_child(hb)
-				_attach_pixel_frame(row_panel, Color("5a4b82"))
-				box.add_child(row_panel)
-	var close_btn := _make_pixel_button("CLOSE  [ESC / K]", Color("342a55"), Color("83d5bd"), 11, Vector2(0, 36))
+	for actions in [left_actions, right_actions]:
+		var scroll := ScrollContainer.new()
+		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		cols.add_child(scroll)
+		var rows := VBoxContainer.new()
+		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rows.add_theme_constant_override("separation", 5)
+		scroll.add_child(rows)
+		for binding in actions:
+			var action := str(binding[0])
+			var row_panel := PanelContainer.new()
+			var row_style := StyleBoxFlat.new()
+			row_style.bg_color = UI_SURFACE_ALT
+			row_style.content_margin_left = 8.0
+			row_style.content_margin_right = 8.0
+			row_style.content_margin_top = 4.0
+			row_style.content_margin_bottom = 4.0
+			row_panel.add_theme_stylebox_override("panel", row_style)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var name_label := _make_label(str(binding[1]), 8, UI_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+			name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+			row.add_child(name_label)
+			var binding_button := _make_pixel_button(GameAudio.get_binding_text(action), UI_SURFACE, UI_GOLD, 8, Vector2(124, 30))
+			binding_button.pressed.connect(func(): _begin_rebind(action, binding_button))
+			row.add_child(binding_button)
+			row_panel.add_child(row)
+			_attach_pixel_frame(row_panel, UI_FRAME)
+			rows.add_child(row_panel)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	var reset_btn := _make_pixel_button("RESTORE DEFAULTS", UI_SURFACE_ALT, Color("ffb58b"), 9, Vector2(0, 36))
+	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_btn.pressed.connect(func():
+		GameAudio.reset_bindings()
+		show_keybinds()
+	)
+	footer.add_child(reset_btn)
+	var close_btn := _make_pixel_button("CLOSE  [ESC / K]", UI_SURFACE, UI_MINT, 9, Vector2(0, 36))
+	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_btn.pressed.connect(func(): close_keybinds(true))
-	col.add_child(close_btn)
+	footer.add_child(close_btn)
+	col.add_child(footer)
 	add_child(keybinds_panel)
 	_update_hud_button_visibility()
 	queue_redraw()
 
+func _begin_rebind(action: String, button: Button) -> void:
+	rebind_action = action
+	rebind_button = button
+	button.text = "PRESS A KEY"
+
+func _finish_rebind() -> void:
+	if is_instance_valid(rebind_button):
+		rebind_button.text = GameAudio.get_binding_text(rebind_action)
+	rebind_action = ""
+	rebind_button = null
+
+func _cancel_rebind() -> void:
+	if is_instance_valid(rebind_button):
+		rebind_button.text = GameAudio.get_binding_text(rebind_action)
+	rebind_action = ""
+	rebind_button = null
+
 func close_keybinds(emit: bool = false) -> void:
 	var was_open := keybinds_open
+	rebind_action = ""
+	rebind_button = null
 	keybinds_open = false
 	if is_instance_valid(keybinds_panel): keybinds_panel.queue_free()
 	keybinds_panel = null
@@ -692,21 +899,21 @@ func show_reset_confirm(context: String, on_confirm: Callable) -> void:
 	close_reset_confirm()
 	reset_open = true
 	reset_context = context
-	reset_panel = _make_pixel_panel(Color("21152b"), Color("ff6f8f"), Vector2(480, 232), Vector2(240, 154))
+	reset_panel = _make_pixel_panel(UI_PANEL, Color("ff6f8f"), Vector2(500, 252), Vector2(230, 144))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 14)
 	reset_panel.add_child(col)
 	col.add_child(_make_label("RESET ALL PROGRESS?", 13, Color("ff779b")))
 	col.add_child(_make_label("THIS ERASES YOUR SAVED WORLD, ITEMS, UPGRADES, AND QUESTS PERMANENTLY.", 9, Color("f2e6ff")))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	var yes_btn := _make_pixel_button("YES, ERASE ALL", Color("7a263e"), Color("ff8fa8"), 10, Vector2(0, 38))
+	var yes_btn := _make_pixel_button("YES, ERASE ALL", Color("7a263e"), Color("ff8fa8"), 10, Vector2(0, 42))
 	yes_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	yes_btn.pressed.connect(func():
 		close_reset_confirm()
 		on_confirm.call()
 	)
-	var no_btn := _make_pixel_button("CANCEL", Color("342a55"), Color("8be9ad"), 10, Vector2(0, 38))
+	var no_btn := _make_pixel_button("CANCEL", UI_SURFACE, Color("8be9ad"), 10, Vector2(0, 42))
 	no_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	no_btn.pressed.connect(func(): close_reset_confirm())
 	row.add_child(yes_btn)
@@ -724,7 +931,7 @@ func close_reset_confirm() -> void:
 	_update_hud_button_visibility()
 	queue_redraw()
 
-func _make_pixel_panel(bg: Color, border: Color, panel_size: Vector2, pos: Vector2) -> PanelContainer:
+func _make_pixel_panel(bg: Color, border: Color, panel_size: Vector2, pos: Vector2, draw_border: bool = true) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.position = pos
 	panel.size = panel_size
@@ -734,22 +941,23 @@ func _make_pixel_panel(bg: Color, border: Color, panel_size: Vector2, pos: Vecto
 	style.bg_color = bg
 	style.set_border_width_all(0)
 	style.set_corner_radius_all(0)
-	style.content_margin_left = 22.0
-	style.content_margin_right = 22.0
-	style.content_margin_top = 20.0
-	style.content_margin_bottom = 20.0
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 22.0
+	style.content_margin_bottom = 22.0
 	panel.add_theme_stylebox_override("panel", style)
-	_attach_pixel_frame(panel, border)
+	if draw_border: _attach_pixel_frame(panel, border)
 	return panel
 
 func _make_pixel_button(text: String, bg: Color, accent: Color, font_size: int = 10, min_size: Vector2 = Vector2(0, 36)) -> Button:
 	var button := Button.new()
 	button.text = text
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.custom_minimum_size = min_size
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", pixel_font)
-	button.add_theme_font_size_override("font_size", font_size)
-	button.add_theme_color_override("font_color", Color("fff4df"))
+	button.add_theme_font_size_override("font_size", mini(font_size, 11))
+	button.add_theme_color_override("font_color", UI_TEXT)
 	button.add_theme_color_override("font_hover_color", Color("ffffff"))
 	button.add_theme_color_override("font_pressed_color", Color("ffe6a1"))
 	button.add_theme_color_override("font_disabled_color", Color("7a7091"))
@@ -757,22 +965,23 @@ func _make_pixel_button(text: String, bg: Color, accent: Color, font_size: int =
 	normal.bg_color = bg
 	normal.set_corner_radius_all(0)
 	normal.set_border_width_all(0)
-	normal.content_margin_left = 14
-	normal.content_margin_right = 14
-	normal.content_margin_top = 9
-	normal.content_margin_bottom = 9
+	normal.content_margin_left = 5
+	normal.content_margin_right = 5
+	normal.content_margin_top = 3
+	normal.content_margin_bottom = 3
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = bg.lightened(0.18)
+	hover.bg_color = bg.lightened(0.22)
 	var pressed := normal.duplicate() as StyleBoxFlat
 	pressed.bg_color = bg.darkened(0.18)
 	var disabled := normal.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color("231e36")
+	disabled.bg_color = UI_SURFACE_ALT
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("disabled", disabled)
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_attach_pixel_frame(button, accent)
+	button.pressed.connect(func(): GameAudio.play_sfx(&"ui"))
 	return button
 
 func set_world_info(info: Dictionary) -> void:
@@ -796,7 +1005,7 @@ func _make_label(text: String, font_size: int, color: Color, align: HorizontalAl
 	label.horizontal_alignment = align
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_override("font", pixel_font)
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", mini(font_size, 16))
 	label.add_theme_color_override("font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
@@ -809,22 +1018,25 @@ func show_menu(menu_id: String, title: String, body: String, rows: Array, hint: 
 	close_menu(false)
 	current_menu = menu_id
 	menu_panel = PanelContainer.new()
-	menu_panel.position = Vector2(150, 58)
-	menu_panel.size = Vector2(660, 424)
-	menu_panel.custom_minimum_size = Vector2(660, 424)
+	menu_panel.position = Vector2(130, 50)
+	menu_panel.size = Vector2(700, 440)
+	menu_panel.custom_minimum_size = Vector2(700, 440)
 	menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("211d39")
+	style.bg_color = UI_PANEL
 	style.set_border_width_all(0)
-	style.content_margin_left = 20.0
-	style.content_margin_right = 20.0
-	style.content_margin_top = 16.0
-	style.content_margin_bottom = 16.0
+	style.content_margin_left = 26.0
+	style.content_margin_right = 26.0
+	style.content_margin_top = 40.0
+	style.content_margin_bottom = 24.0
 	menu_panel.add_theme_stylebox_override("panel", style)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(column)
-	column.add_child(_make_label(title, 12, Color("ffe6a1")))
+	var title_label := _make_label(title, 8, Color("ffe6a1"))
+	title_label.custom_minimum_size.y = 26.0
+	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	column.add_child(title_label)
 	if not body.is_empty(): column.add_child(_make_label(body, 8, Color("d9d0eb")))
 	var scroll := ScrollContainer.new()
 	scroll.name = "Rows"
@@ -833,18 +1045,18 @@ func show_menu(menu_id: String, title: String, body: String, rows: Array, hint: 
 	column.add_child(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 4)
+	list.add_theme_constant_override("separation", 12)
 	scroll.add_child(list)
 	for row in rows:
 		var ready := bool(row.get("ready", true))
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(0, 54)
+		button.custom_minimum_size = Vector2(0, 58)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var row_style := StyleBoxFlat.new()
-		row_style.bg_color = Color("342a55") if ready else Color("29233f")
+		row_style.bg_color = UI_SURFACE if ready else UI_SURFACE_ALT
 		row_style.set_border_width_all(0)
 		var hover_style := row_style.duplicate() as StyleBoxFlat
-		hover_style.bg_color = Color("4a3b78") if ready else Color("29233f")
+		hover_style.bg_color = UI_HOVER if ready else UI_SURFACE_ALT
 		button.add_theme_stylebox_override("normal", row_style)
 		button.add_theme_stylebox_override("hover", hover_style)
 		button.add_theme_stylebox_override("pressed", hover_style)
@@ -853,11 +1065,11 @@ func show_menu(menu_id: String, title: String, body: String, rows: Array, hint: 
 		button.disabled = not ready
 		var content := VBoxContainer.new()
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		content.offset_left = 14.0
-		content.offset_right = -14.0
-		content.offset_top = 7.0
-		content.offset_bottom = -7.0
-		content.add_theme_constant_override("separation", 2)
+		content.offset_left = 16.0
+		content.offset_right = -16.0
+		content.offset_top = 9.0
+		content.offset_bottom = -9.0
+		content.add_theme_constant_override("separation", 4)
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var tag := str(row.get("tag", ""))
 		content.add_child(_make_label(str(row.get("name", "")) + ("   [" + tag + "]" if not tag.is_empty() else ""), 8, Color("fff0c0") if ready else Color("9c91b4"), HORIZONTAL_ALIGNMENT_LEFT))
@@ -888,76 +1100,118 @@ func _draw() -> void:
 	if main_menu_open:
 		return
 	if inventory_open:
-		draw_rect(Rect2(0,0,960,540),Color(0.025,0.02,0.06,0.82))
+		draw_rect(Rect2(0,0,960,540),Color(0.025,0.035,0.045,0.90))
 		_draw_inventory()
 		return
 	if map_open:
-		draw_rect(Rect2(0,0,960,540),Color(0.025,0.02,0.06,0.82))
+		draw_rect(Rect2(0,0,960,540),Color(0.025,0.035,0.045,0.90))
 		_draw_map()
 		return
-	# Pixel-aligned HUD panels use crisp solid beveled borders and generous text padding.
-	draw_rect(Rect2(12, 12, 286, 62), Color("17152b"))
-	_pixel_frame(Rect2(12, 12, 286, 62), Color("76649c"))
+	_draw_weather()
+	_draw_pixel_panel(Rect2(12, 12, 260, 56), UI_PANEL, UI_FRAME)
 	var total_hearts := mini(int(ceil(float(max_health) / 2.0)), 10)
 	for i in total_hearts:
 		var row := i / 5
 		var col := i % 5
-		var hx := 23.0 + col * 18.0
-		var hy := (20.0 + row * 12.0) if total_hearts > 5 else 24.0
-		_draw_heart(Vector2(hx, hy), clampi(health - i * 2, 0, 2), 2.5 if total_hearts > 5 else 3.0)
-	_draw_fit("HP %.1f/%.1f" % [float(health)/2.0,float(max_health)/2.0], Vector2(138, 38), 148, 10, Color("ffe0eb"), HORIZONTAL_ALIGNMENT_RIGHT)
-	var stamina_box := Rect2(86, 49, 156, 10)
+		var hx := 22.0 + col * 16.0
+		var hy := (20.0 + row * 10.0) if total_hearts > 5 else 24.0
+		_draw_heart(Vector2(hx, hy), clampi(health - i * 2, 0, 2), 2.5)
+	_draw_box_text("HP %.1f/%.1f" % [float(health)/2.0,float(max_health)/2.0], Rect2(112, 18, 146, 24), 9, Color("ffe0eb"))
+	var stamina_box := Rect2(78, 46, 124, 8)
 	draw_rect(stamina_box, Color("373249"))
 	var stamina_color := Color("8be9ad") if dash_ready else (Color("e7d278") if stamina >= UnhingedPlayer.DASH_STAMINA_COST else Color("ed7187"))
 	draw_rect(Rect2(stamina_box.position, Vector2(stamina_box.size.x * stamina / maxf(max_stamina,1.0), stamina_box.size.y)), stamina_color)
 	_pixel_frame(stamina_box.grow(2), Color("514670"))
-	_draw_fit("DASH",Vector2(24,59),56,8,stamina_color)
-	_draw_fit("%d%%" % roundi(stamina / maxf(max_stamina,1.0) * 100.0),Vector2(248,59),40,8,stamina_color,HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_rect(Rect2(12, 78, 300, 58), Color("17152b"))
-	_pixel_frame(Rect2(12, 78, 300, 58), Color("76649c"))
-	_draw_fit("%s [%d/%d]" % [weapon_name, weapon_number, weapon_total], Vector2(24, 99), 276, 12, Color("e9defe"))
-	_draw_fit(ammo_text + "  Q NEXT", Vector2(24, 122), 276, 10, Color("ffe681"))
-	_draw_weather()
+	_draw_box_text("DASH",Rect2(20, 41, 48, 20),9,stamina_color)
+	_draw_box_text("%d%%" % roundi(stamina / maxf(max_stamina,1.0) * 100.0),Rect2(208, 41, 52, 20),9,stamina_color)
+	_draw_pixel_panel(Rect2(12, 72, 280, 54), UI_PANEL, UI_FRAME)
+	draw_rect(Rect2(13, 82, 3, 34), UI_GOLD)
+	_draw_box_text("%d/%d %s" % [weapon_number, weapon_total, weapon_name], Rect2(20, 76, 264, 20), 9, UI_TEXT)
+	var ammo_label := "CLICK TO PUNCH [Q]" if ammo_text.begins_with("BARE HANDS") else ammo_text.replace("  R RELOAD", " [R]") + " Q NEXT"
+	_draw_box_text(ammo_label, Rect2(20, 100, 264, 20), 9, UI_GOLD)
 	_draw_world_panel()
-	var bar := Rect2(330, 14, 350, 14)
-	draw_rect(bar, Color("2a2541"))
+	var bar := Rect2(344, 14, 272, 11)
+	draw_rect(bar, UI_SURFACE_ALT)
 	var ratio := clampf(float(level_xp) / maxf(1.0, float(next_level_xp)), 0.0, 1.0)
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)), Color("a67aff"))
 	if ratio > 0.02:
-		draw_rect(Rect2(bar.position + Vector2(3, 3), Vector2(maxf(0.0, bar.size.x * ratio - 6), 2)), Color("d3baff"))
-	_pixel_frame(bar, Color("9a84c0"))
-	_draw_fit("LEVEL %d   XP %d / %d" % [level, level_xp, next_level_xp], Vector2(332, 48), 346, 10, Color("e6ddf6"), HORIZONTAL_ALIGNMENT_CENTER)
-	if not wave_message.is_empty():
+		draw_rect(Rect2(bar.position + Vector2(3, 2), Vector2(maxf(0.0, bar.size.x * ratio - 6), 2)), Color("d3baff"))
+	for i in range(1, 23):
+		draw_rect(Rect2(bar.position.x + i * 12, bar.position.y + 2, 1, 7), Color("10151d", 0.42))
+	_pixel_frame(bar, UI_FRAME)
+	_draw_box_text("LV %d   XP %d/%d" % [level, level_xp, next_level_xp], Rect2(344, 27, 272, 20), 9, UI_TEXT)
+	if not wave_message.is_empty() and not bool(world_info.get("build", false)):
 		var toast := Rect2(170, 486, 620, 32)
-		draw_rect(toast, Color("17152b"))
-		_pixel_frame(toast, Color("b48cff"))
-		_draw_fit(wave_message.replace("·", "-").to_upper(), Vector2(toast.position.x + 12, toast.position.y + 21), toast.size.x - 24, 11, Color("ffe9a1"), HORIZONTAL_ALIGNMENT_CENTER)
-	if not nearby_treasure.is_empty():
-		var prompt_box := Rect2(226, 442, 508, 30)
-		draw_rect(prompt_box, Color("17152b"))
-		_pixel_frame(prompt_box, Color("ffd46f"))
-		_draw_fit(nearby_treasure.to_upper(), Vector2(prompt_box.position.x + 12, prompt_box.position.y + 20), prompt_box.size.x - 24, 8, Color("fff1a5"), HORIZONTAL_ALIGNMENT_CENTER)
+		_draw_pixel_panel(toast, UI_PANEL, UI_MINT)
+		_draw_box_text(wave_message.replace("·", "-").to_upper(), Rect2(toast.position.x + 12, toast.position.y + 4, toast.size.x - 24, toast.size.y - 8), 11, Color("ffe9a1"))
+	if not nearby_treasure.is_empty() and not bool(world_info.get("build", false)):
+		var prompt_box := Rect2(140, 442, 680, 30)
+		_draw_pixel_panel(prompt_box, UI_PANEL, UI_GOLD)
+		_draw_box_text(nearby_treasure.to_upper(), Rect2(prompt_box.position.x + 12, prompt_box.position.y + 4, prompt_box.size.x - 24, prompt_box.size.y - 8), 8, Color("fff1a5"))
 	_draw_status_extras()
 	if journal_page > 0:
-		draw_rect(Rect2(0,0,960,540),Color(0.025,0.02,0.06,0.82))
+		draw_rect(Rect2(0,0,960,540),Color(0.015,0.035,0.045,0.84))
 		_draw_journal()
 	if banner_timer > 0.0 and not banner_title.is_empty():
 		var alpha := clampf(banner_timer / 0.5, 0.0, 1.0)
-		var banner := Rect2(166, 148, 628, 70)
-		draw_rect(banner, Color(0.09, 0.08, 0.17, 0.92 * alpha))
-		_pixel_frame(banner, Color(1.0, 0.83, 0.43, alpha))
-		_draw_fit(banner_title, Vector2(182, 182), 596, 14, Color(1.0, 0.9, 0.63, alpha), HORIZONTAL_ALIGNMENT_CENTER)
-		_draw_fit(banner_sub, Vector2(182, 206), 596, 9, Color(0.9, 0.86, 1.0, alpha), HORIZONTAL_ALIGNMENT_CENTER)
+		var banner := Rect2(166, 214, 628, 70)
+		_draw_pixel_panel(banner, Color(UI_PANEL, 0.96 * alpha), Color(UI_GOLD, alpha))
+		_draw_box_text(banner_title, Rect2(182, 224, 596, 24), 14, Color(1.0, 0.9, 0.63, alpha))
+		_draw_box_text(banner_sub, Rect2(182, 250, 596, 24), 9, Color(0.9, 0.86, 1.0, alpha))
 	var show_crosshair := not (ended or pause_open or keybinds_open or reset_open or tutorial_open or not current_menu.is_empty() or is_instance_valid(choice_panel) or is_instance_valid(craft_panel) or journal_page > 0)
 	if show_crosshair:
 		var mouse := get_viewport().get_mouse_position()
-		for segment in [Rect2(mouse + Vector2(-10, -2), Vector2(5, 4)), Rect2(mouse + Vector2(5, -2), Vector2(5, 4)), Rect2(mouse + Vector2(-2, -10), Vector2(4, 5)), Rect2(mouse + Vector2(-2, 5), Vector2(4, 5))]:
-			draw_rect(segment, Color("120f20"))
-			draw_rect(segment.grow(-1), Color("fff6cf"))
+		if not _crosshair_over_ui(mouse):
+			for segment in [Rect2(mouse + Vector2(-10, -2), Vector2(5, 4)), Rect2(mouse + Vector2(5, -2), Vector2(5, 4)), Rect2(mouse + Vector2(-2, -10), Vector2(4, 5)), Rect2(mouse + Vector2(-2, 5), Vector2(4, 5))]:
+				draw_rect(segment, Color("120f20"))
+				draw_rect(segment.grow(-1), Color("fff6cf"))
 	if ended:
-		draw_rect(Rect2(0, 0, 960, 540), Color(0.035, 0.025, 0.07, 0.72))
-	if tutorial_open or pause_open or keybinds_open or reset_open:
-		draw_rect(Rect2(0, 0, 960, 540), Color(0.025, 0.02, 0.06, 0.72))
+		draw_rect(Rect2(0, 0, 960, 540), Color(0.018, 0.035, 0.05, 0.74))
+	if tutorial_open or pause_open or keybinds_open or reset_open or not current_menu.is_empty() or is_instance_valid(choice_panel) or is_instance_valid(craft_panel):
+		draw_rect(Rect2(0, 0, 960, 540), Color(0.025, 0.035, 0.045, 0.78))
+
+func _draw_pixel_panel(rect: Rect2, fill: Color, frame: Color) -> void:
+	draw_rect(Rect2(rect.position + Vector2(3, 3), rect.size), Color("0a1016", 0.82 * fill.a))
+	draw_rect(rect, fill)
+	draw_rect(Rect2(rect.position + Vector2(4, 4), Vector2(maxf(0.0, rect.size.x - 8), 1)), Color("ffffff", 0.08 * fill.a))
+	_pixel_frame(rect, frame)
+
+func _crosshair_over_ui(mouse: Vector2) -> bool:
+	var cursor_bounds := Rect2(mouse - Vector2(10, 10), Vector2(20, 20))
+	for button in [hud_pause_btn, hud_keys_btn]:
+		if is_instance_valid(button) and button.visible and cursor_bounds.intersects(button.get_global_rect()):
+			return true
+	var countdown := int(world_info.get("countdown", -1))
+	var show_warning := countdown >= 0 and not bool(world_info.get("in_home", false))
+	var rects: Array[Rect2] = [
+		Rect2(12, 12, 260, 56),
+		Rect2(12, 72, 280, 54),
+		Rect2(344, 14, 272, 30),
+		Rect2(720, 12, 228, 96 if show_warning else 68),
+	]
+	var buffs: Dictionary = world_info.get("buffs", {})
+	for i in buffs.size():
+		rects.append(Rect2(12 + i * 124, 136, 116, 26))
+	var boss_info: Dictionary = world_info.get("boss", {})
+	if not boss_info.is_empty():
+		rects.append(Rect2(322, 52, 316, 54))
+	var fishing_info: Dictionary = world_info.get("fishing", {})
+	if not fishing_info.is_empty():
+		rects.append(Rect2(320, 376, 320, 56))
+	if bool(world_info.get("build", false)):
+		rects.append(Rect2(142, 468, 676, 66))
+	elif not str(world_info.get("seed", "")).is_empty() and not bool(world_info.get("in_home", false)):
+		rects.append(Rect2(16, 144 if buffs.is_empty() else 166, 260, 18))
+	if not wave_message.is_empty():
+		rects.append(Rect2(170, 486, 620, 32))
+	if not nearby_treasure.is_empty():
+		rects.append(Rect2(140, 442, 680, 30))
+	if banner_timer > 0.0:
+		rects.append(Rect2(166, 214, 628, 70))
+	for rect in rects:
+		if cursor_bounds.intersects(rect):
+			return true
+	return false
 
 func _pixel_frame(rect: Rect2, color: Color) -> void:
 	var x := int(rect.position.x)
@@ -967,8 +1221,7 @@ func _pixel_frame(rect: Rect2, color: Color) -> void:
 	if w < 8 or h < 8: return
 	var b := 1
 	var t := 2
-	var outer := Color(0.07, 0.06, 0.12, color.a)
-	# Sleek solid retro pixel frame (3px total) with 1px dark outer trim and corner highlights.
+	var outer := Color("0a1016", color.a)
 	draw_rect(Rect2(x + b, y, w - b * 2, b), outer)
 	draw_rect(Rect2(x + b, y + h - b, w - b * 2, b), outer)
 	draw_rect(Rect2(x, y + b, b, h - b * 2), outer)
@@ -980,16 +1233,38 @@ func _pixel_frame(rect: Rect2, color: Color) -> void:
 	var hi := color.lightened(0.32)
 	hi.a = color.a
 	draw_rect(Rect2(x + b, y + b, w - b * 2, 1), hi)
-	draw_rect(Rect2(x + b, y + b, 2, 2), hi)
+	draw_rect(Rect2(x + b, y + b, 4, 2), hi)
+	draw_rect(Rect2(x + w - b - 4, y + b, 3, 2), color)
+	draw_rect(Rect2(x + b, y + h - b - 2, 3, 2), color.darkened(0.22))
 	draw_rect(Rect2(x + w - b - 2, y + h - b - 2, 2, 2), color.darkened(0.35))
 
 func _draw_fit(text: String, pos: Vector2, width: float, font_size: int, color: Color, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	var fitted_size := maxi(1, font_size)
-	while fitted_size > 1 and pixel_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted_size).x > width:
-		fitted_size -= 1
+	var fitted_size := _fit_font_size(text, width, font_size)
 	draw_string(pixel_font, pos, text, alignment, width, fitted_size, color)
 
+func _draw_box_text(text: String, box: Rect2, font_size: int, color: Color) -> void:
+	var fitted_size := _fit_font_size(text, box.size.x, font_size)
+	var rendered_size := pixel_font.fixed_size if pixel_font.fixed_size > 0 else fitted_size
+	var ascent := pixel_font.get_ascent(rendered_size)
+	var baseline := box.position.y + (box.size.y + ascent) * 0.5
+	draw_string(pixel_font, Vector2(box.position.x, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, fitted_size, color)
+
+func _fit_font_size(text: String, width: float, font_size: int) -> int:
+	var fitted_size := mini(maxi(1, font_size), 9)
+	while fitted_size > 1 and pixel_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted_size).x > width:
+		fitted_size -= 1
+	return fitted_size
+
 func _attach_pixel_frame(target: Control, color: Color) -> void:
+	if target is PanelContainer:
+		var panel_style := target.get_theme_stylebox("panel")
+		if panel_style is StyleBoxFlat:
+			var framed_style := (panel_style as StyleBoxFlat).duplicate() as StyleBoxFlat
+			framed_style.border_color = color
+			framed_style.set_border_width_all(2)
+			framed_style.set_corner_radius_all(0)
+			target.add_theme_stylebox_override("panel", framed_style)
+			return
 	var frame := Control.new()
 	frame.set_script(PixelFrameScript)
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -999,10 +1274,10 @@ func _attach_pixel_frame(target: Control, color: Color) -> void:
 
 func _draw_inventory() -> void:
 	var panel := Rect2(60,40,840,460)
-	draw_rect(panel,Color("211d39"))
-	_pixel_frame(panel,Color("d2ae68"))
-	_draw_fit("BACKPACK",Vector2(84,74),300,14,Color("ffe6a1"))
-	_draw_fit("I TO CLOSE",Vector2(300,74),330,12,Color("c4b8dc"),HORIZONTAL_ALIGNMENT_RIGHT)
+	_draw_pixel_panel(panel, UI_PANEL, UI_GOLD)
+	_draw_fit("FIELD PACK",Vector2(84,74),300,13,UI_GOLD)
+	_draw_fit("INVENTORY   /   I TO CLOSE",Vector2(500,74),370,8,UI_MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_rect(Rect2(82, 81, 796, 1), UI_FRAME)
 	var ids := ItemDB.sorted_ids(inventory)
 	var index := 0
 	for id in ids:
@@ -1010,17 +1285,17 @@ func _draw_inventory() -> void:
 		var col := index % 2
 		var row := index / 2
 		var box := Rect2(80 + col * 288, 88 + row * 24.5, 282, 22)
-		draw_rect(box, Color("342a55"))
+		draw_rect(box, UI_SURFACE)
 		draw_rect(Rect2(box.position + Vector2(5,5), Vector2(12,12)), ItemDB.item_color(id))
-		_draw_fit(ItemDB.item_name(id), box.position + Vector2(24,17), 196, 12, Color("f3edff"))
-		_draw_fit("%d" % int(inventory[id]), box.position + Vector2(212,17), 62, 12, Color("ffe6a1"), HORIZONTAL_ALIGNMENT_RIGHT)
+		_draw_fit(ItemDB.item_name(id), box.position + Vector2(24,17), 174, 12, Color("f3edff"))
+		_draw_fit("%d" % int(inventory[id]), box.position + Vector2(204,17), 64, 12, Color("ffe6a1"), HORIZONTAL_ALIGNMENT_RIGHT)
 		index += 1
 	if ids.size() > 32: _draw_fit("+%d MORE IN STORAGE ORDER" % (ids.size() - 32), Vector2(80, 490), 560, 12, Color("c4b8dc"))
 	# Equipment column
 	var gear := Rect2(660, 88, 224, 396)
-	draw_rect(gear, Color("2a2448"))
-	_pixel_frame(gear, Color("7863a0"))
-	_draw_fit("EQUIPMENT", Vector2(676, 112), 192, 12, Color("ffe6a1"))
+	_draw_pixel_panel(gear, UI_SURFACE_ALT, UI_FRAME)
+	_draw_fit("LOADOUT", Vector2(676, 112), 192, 10, UI_GOLD)
+	draw_rect(Rect2(676, 119, 190, 1), UI_FRAME)
 	var tools: Dictionary = world_info.get("tools", {})
 	var y := 136.0
 	for tool in ["axe", "pickaxe", "hoe", "can", "rod"]:
@@ -1044,15 +1319,14 @@ func _ensure_biome_grid() -> void:
 func _draw_map() -> void:
 	_ensure_biome_grid()
 	var panel := Rect2(150,28,660,484)
-	draw_rect(panel,Color("211d39"))
-	_pixel_frame(panel,Color("83d5bd"))
-	_draw_fit("WORLD MAP - HOVER A MARKER",Vector2(170,56),400,12,Color("e5ffda"))
+	_draw_pixel_panel(panel, UI_PANEL, UI_MINT)
+	_draw_fit("GREENHOLLOW   /   REGION MAP",Vector2(170,56),400,10,UI_MINT)
 	var explored: PackedByteArray = map_data.get("explored", PackedByteArray())
 	var ratio := 0.0
 	if explored.size() > 0: ratio = float(explored.count(1)) / float(explored.size())
 	_draw_fit("EXPLORED %d%%" % int(ratio * 100.0),Vector2(560,56),230,12,Color("c4b8dc"),HORIZONTAL_ALIGNMENT_RIGHT)
 	var map_rect := Rect2(170,68,620,400)
-	draw_rect(map_rect,Color("12101f"))
+	draw_rect(map_rect,UI_INK)
 	var cw := map_rect.size.x / 64.0
 	var ch := map_rect.size.y / 48.0
 	for r in 48:
@@ -1098,7 +1372,7 @@ func _draw_map() -> void:
 		var at := _map_point(poi.at, map_rect)
 		var color := Color("ff6f6f") if poi.kind == "lair" else (Color("9ee2a2") if poi.kind == "village" else Color("ffe6a1"))
 		if poi.get("done", false): color = Color("8c82a3")
-		draw_rect(Rect2(at-Vector2(3,3),Vector2(7,7)),Color("17152b"))
+		draw_rect(Rect2(at-Vector2(3,3),Vector2(7,7)),UI_INK)
 		draw_rect(Rect2(at-Vector2(2,2),Vector2(5,5)),color)
 		var distance := get_local_mouse_position().distance_to(at)
 		if distance < nearest_poi_distance:
@@ -1113,8 +1387,9 @@ func _draw_map() -> void:
 		_pixel_frame(tooltip, Color("a88bd4"))
 		_draw_fit(hovered_name, Vector2(label_x + 6.0, label_y), 228.0, 10, Color("fff4df"), HORIZONTAL_ALIGNMENT_CENTER)
 	var player_at := _map_point(map_player, map_rect)
-	draw_rect(Rect2(player_at-Vector2(4,4),Vector2(8,8)),Color("17152b"))
+	draw_rect(Rect2(player_at-Vector2(4,4),Vector2(8,8)),UI_INK)
 	draw_rect(Rect2(player_at-Vector2(3,3),Vector2(6,6)),Color("fff4df") if int(fx_clock * 4.0) % 2 == 0 else Color("ffe681"))
+	_pixel_frame(map_rect, UI_FRAME)
 	var legend := [["HOME", Color("ffcf72")], ["YOU", Color("fff4df")], ["CACHE", Color("e69cff")], ["LAIR", Color("ff6f6f")], ["PLACE", Color("ffe6a1")]]
 	for i in legend.size():
 		var lx := 176.0 + i * 124.0
@@ -1126,35 +1401,58 @@ func _map_point(world: Vector2, rect: Rect2) -> Vector2:
 
 func _draw_world_panel() -> void:
 	if world_info.is_empty(): return
-	var panel := Rect2(696, 12, 252, 74)
-	draw_rect(panel, Color("17152b"))
+	var panel := Rect2(720, 12, 228, 68)
 	var night := bool(world_info.get("night", false))
-	_pixel_frame(panel, Color("b0667a") if world_info.get("night_kind", "") == "blood" and night else Color("76649c"))
-	_draw_fit("DAY %d %s" % [int(world_info.get("day", 1)), str(world_info.get("season", ""))], Vector2(708, 34), 156, 12, Color("ffcf72"))
-	_draw_fit(str(world_info.get("clock", "")), Vector2(864, 34), 72, 12, Color("c9d4ff") if night else Color("fff1a5"), HORIZONTAL_ALIGNMENT_RIGHT)
+	_draw_pixel_panel(panel, UI_PANEL, Color("b0667a") if world_info.get("night_kind", "") == "blood" and night else UI_FRAME)
+	var season := str(world_info.get("season", "")).to_upper().substr(0, 3)
+	_draw_box_text("D%d %s" % [int(world_info.get("day", 1)), season], Rect2(728, 16, 128, 18), 9, UI_GOLD)
+	_draw_box_text(str(world_info.get("clock", "")), Rect2(858, 16, 82, 18), 9, Color("c9d4ff") if night else Color("fff1a5"))
 	var weather := str(world_info.get("weather", "clear")).to_upper()
-	_draw_fit(("NIGHT " if night else "DAY ") + weather, Vector2(708, 54), 130, 12, Color("e9defe"))
-	_draw_fit("%dc" % int(world_info.get("coins", 0)), Vector2(836, 54), 100, 12, Color("ffd46f"), HORIZONTAL_ALIGNMENT_RIGHT)
+	if weather == "THUNDERSTORM": weather = "STORM"
+	elif weather == "PARTLY CLOUDY": weather = "CLOUDY"
+	var weather_label := ("NIGHT " if night else "DAY ") + weather
+	_draw_box_text(weather_label, Rect2(728, 34, 136, 18), 9, UI_TEXT)
+	var coins := int(world_info.get("coins", 0))
+	var coin_label := "%dc" % coins if coins < 10000 else "%dK" % int(coins / 1000)
+	_draw_box_text(coin_label, Rect2(872, 34, 68, 18), 9, UI_GOLD)
 	var danger := int(world_info.get("danger", 0))
 	var biome := str(world_info.get("biome", ""))
-	var colors := [Color("9ee2a2"), Color("e4d59d"), Color("ffb45d"), Color("ff6f8f")]
-	_draw_fit(biome + ("" if danger < 2 else (" !" if danger == 2 else " !!")), Vector2(708, 74), 228, 12, colors[clampi(danger, 0, 3)])
+	var colors := [UI_MINT, Color("e4d59d"), Color("ffb45d"), Color("ff6f8f")]
+	_draw_box_text(biome.to_upper() + ("" if danger < 2 else (" !" if danger == 2 else " !!")), Rect2(728, 52, 212, 20), 9, colors[clampi(danger, 0, 3)])
 	var countdown := int(world_info.get("countdown", -1))
 	if countdown >= 0 and not bool(world_info.get("in_home", false)):
-		var warn := Rect2(696, 90, 252, 26)
-		draw_rect(warn, Color("3a1f33"))
-		_pixel_frame(warn, Color("ff8a6f") if countdown % 2 == 0 else Color("b0667a"))
-		_draw_fit("NIGHT IN %ds" % countdown, Vector2(708, 108), 228, 12, Color("ffcf9a"), HORIZONTAL_ALIGNMENT_CENTER)
+		var warn := Rect2(720, 84, 228, 24)
+		_draw_pixel_panel(warn, Color("422b32"), Color("ff8a6f") if countdown % 2 == 0 else Color("b0667a"))
+		_draw_box_text("DUSK IN %02ds" % countdown, Rect2(728, 86, 212, 20), 9, Color("ffcf9a"))
 
 func _draw_weather() -> void:
 	if world_info.is_empty() or bool(world_info.get("in_home", false)): return
 	var weather := str(world_info.get("weather", "clear"))
+	var night := bool(world_info.get("night", false))
+	var biome := str(world_info.get("biome", "")).to_lower()
+	if night:
+		if biome.contains("fen") or biome.contains("cave"):
+			draw_rect(Rect2(0, 0, 960, 540), Color("28344b", 0.055))
+		for i in 16:
+			var phase := fx_clock * (0.32 + float(i % 5) * 0.035) + float(i) * 1.73
+			var x := fposmod(float(i) * 173.0 + sin(phase) * 30.0, 960.0)
+			var y := fposmod(float(i) * 107.0 + cos(phase * 0.8) * 19.0, 540.0)
+			var glow := 0.35 + (sin(phase * 1.7) + 1.0) * 0.22
+			var firefly := Color("a6f2bb", glow) if biome.contains("fen") else Color("f5dc8c", glow)
+			draw_rect(Rect2(x, y, 3, 3), Color(firefly, glow * 0.3))
+			draw_rect(Rect2(x + 1, y + 1, 1, 1), firefly)
 	if weather == "clear": return
-	for i in 90:
-		var x := fposmod(i * 97.0 + fx_clock * (40.0 if weather == "snow" else 120.0), 980.0) - 10.0
-		var y := fposmod(i * 61.0 + fx_clock * (60.0 if weather == "snow" else 520.0), 560.0) - 10.0
-		if weather == "rain": draw_rect(Rect2(x, y, 2, 10), Color(0.7, 0.8, 1.0, 0.35))
-		else: draw_rect(Rect2(x + sin(fx_clock + i) * 6.0, y, 3, 3), Color(1, 1, 1, 0.7))
+	for i in 72:
+		var drift := 34.0 if weather == "snow" else 112.0
+		var fall := 56.0 if weather == "snow" else 490.0
+		var x := fposmod(float(i) * 97.0 + fx_clock * drift, 980.0) - 10.0
+		var y := fposmod(float(i) * 61.0 + fx_clock * fall, 560.0) - 10.0
+		if weather == "rain":
+			draw_rect(Rect2(x - 3.0, y, 2, 10), Color(0.7, 0.8, 1.0, 0.28))
+		else:
+			var sway := sin(fx_clock * 0.8 + float(i)) * 6.0
+			var flake_size := 2.0 if i % 4 == 0 else 3.0
+			draw_rect(Rect2(x + sway, y, flake_size, flake_size), Color(1, 1, 1, 0.62))
 
 func _draw_status_extras() -> void:
 	if world_info.is_empty(): return
@@ -1163,30 +1461,29 @@ func _draw_status_extras() -> void:
 	var x := 12.0
 	for buff in buffs.keys():
 		var info: Array = BUFF_LABELS.get(buff, [str(buff).to_upper(), Color.WHITE])
-		var box := Rect2(x, 140, 108, 26)
-		draw_rect(box, Color("17152b"))
+		var box := Rect2(x, 136, 116, 26)
+		draw_rect(box, UI_INK)
 		_pixel_frame(box, info[1])
-		_draw_fit("%s %d" % [info[0], int(buffs[buff])], Vector2(x + 10, 158), 88, 11, info[1])
-		x += 112.0
+		_draw_box_text("%s %d" % [info[0], int(buffs[buff])], Rect2(x + 3, 139, 110, 20), 9, info[1])
+		x += 124.0
 	# Boss health bar.
 	var boss: Dictionary = world_info.get("boss", {})
 	if not boss.is_empty():
-		var panel := Rect2(322, 54, 366, 46)
-		draw_rect(panel, Color("17152b"))
-		_pixel_frame(panel, Color("ffcf72"))
-		var bar := Rect2(332, 78, 346, 14)
+		var panel := Rect2(322, 52, 316, 54)
+		_draw_pixel_panel(panel, UI_PANEL, UI_GOLD)
+		var bar := Rect2(334, 84, 292, 12)
 		draw_rect(bar, Color("3a2238"))
 		var fill := clampf(float(boss.hp) / maxf(1.0, float(boss.max)), 0.0, 1.0)
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill, bar.size.y)), Color("ff577d") if int(boss.phase) != 2 else Color("ff9a3c"))
 		_pixel_frame(bar, Color("8a5568"))
-		var label := str(boss.name) + ("   PHASE %d" % int(boss.phase) if int(boss.phase) > 0 else "")
-		_draw_fit(label, Vector2(332, 72), 346, 11, Color("ffe6a1"), HORIZONTAL_ALIGNMENT_CENTER)
+		var label := str(boss.name).to_upper().replace("THE ", "")
+		if int(boss.phase) > 0: label += " P%d" % int(boss.phase)
+		_draw_box_text(label.substr(0, 22), Rect2(334, 55, 292, 20), 9, Color("ffe6a1"))
 	# Fishing minigame.
 	var fishing: Dictionary = world_info.get("fishing", {})
 	if not fishing.is_empty():
 		var box := Rect2(320, 376, 320, 56)
-		draw_rect(box, Color("17152b"))
-		_pixel_frame(box, Color("7fc8e8"))
+		_draw_pixel_panel(box, UI_PANEL, Color("7fc8e8"))
 		match str(fishing.get("state", "")):
 			"wait":
 				_draw_fit("WAITING FOR A BITE" + ".".repeat(int(fx_clock * 2.0) % 4), Vector2(334, 410), 292, 11, Color("c9e8f5"), HORIZONTAL_ALIGNMENT_CENTER)
@@ -1194,7 +1491,7 @@ func _draw_status_extras() -> void:
 				_draw_fit("!! BITE - CLICK !!", Vector2(334, 412), 292, 12, Color("ffe27a") if int(fx_clock * 8.0) % 2 == 0 else Color("ff8a6f"), HORIZONTAL_ALIGNMENT_CENTER)
 			"reel":
 				var meter := Rect2(336, 404, 288, 16)
-				draw_rect(meter, Color("2a2541"))
+				draw_rect(meter, UI_SURFACE_ALT)
 				var zone := float(fishing.get("zone", 0.5))
 				var width := 0.13
 				draw_rect(Rect2(meter.position.x + (zone - width) * meter.size.x, meter.position.y, width * 2.0 * meter.size.x, meter.size.y), Color("5fbf6f"))
@@ -1205,8 +1502,7 @@ func _draw_status_extras() -> void:
 	if bool(world_info.get("build", false)):
 		var kinds: Array = world_info.get("build_list", [])
 		var bar := Rect2(142, 474, 676, 60)
-		draw_rect(bar, Color("17152b"))
-		_pixel_frame(bar, Color("ffe6a1"))
+		_draw_pixel_panel(bar, UI_PANEL, UI_GOLD)
 		_draw_fit("LMB PLACE  RMB TAKE  Q SWITCH  R ROTATE  B EXIT", Vector2(158, 492), 644, 8, Color("ffe6a1"), HORIZONTAL_ALIGNMENT_CENTER)
 		if kinds.is_empty():
 			_draw_fit("NOTHING TO PLACE - CRAFT STRUCTURES AT A WORKBENCH", Vector2(158, 518), 644, 8, Color("c4b8dc"), HORIZONTAL_ALIGNMENT_CENTER)
@@ -1216,7 +1512,7 @@ func _draw_status_extras() -> void:
 		for i in range(start, mini(kinds.size(), start + 5)):
 			var slot := Rect2(158 + (i - start) * 130, 498, 124, 28)
 			var kind := str(kinds[i])
-			draw_rect(slot, Color("4a3b78") if kind == selected else Color("2a2448"))
+			draw_rect(slot, UI_HOVER if kind == selected else UI_SURFACE_ALT)
 			if kind == selected: _pixel_frame(slot, Color("ffd46f"))
 			draw_rect(Rect2(slot.position + Vector2(6, 8), Vector2(12, 12)), ItemDB.item_color(kind))
 			var short_name := ItemDB.item_name(kind).split(" ")[-1] if kind.ends_with("wall") or kind.ends_with("floor") else ItemDB.item_name(kind).split(" ")[0]
@@ -1224,30 +1520,34 @@ func _draw_status_extras() -> void:
 			_draw_fit("%s %d" % [short_name, int(inventory.get(kind, 0))], slot.position + Vector2(22, 19), 94, 11, Color("f3edff"))
 		if kinds.size() > 0: _draw_fit(ItemDB.item_name(selected), Vector2(158, 468), 644, 12, Color("fff1a5"), HORIZONTAL_ALIGNMENT_CENTER)
 	elif not str(world_info.get("seed", "")).is_empty() and not bool(world_info.get("in_home", false)):
-		_draw_fit("T: " + str(world_info.seed), Vector2(16, 184 if not buffs.is_empty() else 156), 300, 12, Color("e4d59d"))
+		_draw_fit("T: " + str(world_info.seed), Vector2(16, 178 if not buffs.is_empty() else 156), 260, 9, Color("e4d59d"))
 
 func _draw_journal() -> void:
 	var panel := Rect2(106, 32, 748, 476)
-	draw_rect(panel, Color("211d39"))
-	_pixel_frame(panel, Color("d2ae68"))
+	_draw_pixel_panel(panel, UI_PANEL, UI_GOLD)
 	var titles := ["", "JOURNAL - QUESTS", "JOURNAL - ACHIEVEMENTS", "JOURNAL - STATS & FRIENDS"]
 	_draw_fit(titles[journal_page], Vector2(130, 68), 420, 13, Color("ffe6a1"))
 	_draw_fit("J NEXT  %d/3" % journal_page, Vector2(600, 68), 226, 12, Color("c4b8dc"), HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_rect(Rect2(130, 77, 700, 1), UI_FRAME)
 	var y := 96.0
 	match journal_page:
 		1:
 			var quests: Array = journal_data.get("quests", [])
+			_draw_fit("QUESTS DONE: %d / 15" % int(journal_data.get("done_count", 0)), Vector2(134, 94), 690, 10, Color("c4b8dc"))
 			if quests.is_empty():
-				_draw_fit("NO QUESTS - VISIT BRAMBLEWICK, LOOK FOR !", Vector2(134, y + 10), 690, 9, Color("d9d0eb"))
-			for quest in quests:
-				var box := Rect2(130, y, 700, 50)
-				draw_rect(box, Color("342a55"))
+				_draw_fit("NO QUESTS - VISIT BRAMBLEWICK, LOOK FOR !", Vector2(134, 140), 690, 9, Color("d9d0eb"))
+			for i in mini(quests.size(), 16):
+				var quest: Dictionary = quests[i]
+				var col := i % 2
+				var row := i / 2
+				var box := Rect2(130 + col * 354, 104 + row * 48, 346, 44)
+				draw_rect(box, UI_SURFACE)
 				_pixel_frame(box, Color("9ee2a2") if quest.ready else Color("7863a0"))
-				_draw_fit("%s - %s" % [quest.title, quest.giver], box.position + Vector2(14, 20), 548, 12, Color("fff0c0"))
-				_draw_fit("READY!" if quest.ready else "%d/%d" % [int(quest.progress), int(quest.count)], box.position + Vector2(562, 20), 124, 12, Color("9ee2a2") if quest.ready else Color("c4b8dc"), HORIZONTAL_ALIGNMENT_RIGHT)
-				_draw_fit(str(quest.goal), box.position + Vector2(14, 39), 672, 12, Color("e3d9f6"))
-				y += 56.0
-			_draw_fit("QUESTS DONE: %d / 15" % int(journal_data.get("done_count", 0)), Vector2(134, 484), 690, 12, Color("c4b8dc"))
+				_draw_fit("%s - %s" % [quest.title, quest.giver], box.position + Vector2(10, 16), 226, 10, Color("fff0c0"))
+				_draw_fit("READY!" if quest.ready else "%d/%d" % [int(quest.progress), int(quest.count)], box.position + Vector2(242, 16), 94, 10, Color("9ee2a2") if quest.ready else Color("c4b8dc"), HORIZONTAL_ALIGNMENT_RIGHT)
+				_draw_fit(str(quest.goal), box.position + Vector2(10, 34), 326, 9, Color("e3d9f6"))
+			if quests.size() > 16:
+				_draw_fit("+%d MORE ACTIVE QUESTS" % (quests.size() - 16), Vector2(134, 494), 690, 9, Color("c4b8dc"))
 		2:
 			var list: Array = journal_data.get("achievements", [])
 			for i in list.size():
@@ -1255,7 +1555,7 @@ func _draw_journal() -> void:
 				var col := i % 2
 				var row := i / 2
 				var box := Rect2(130 + col * 354, y - 4 + row * 39, 346, 36)
-				draw_rect(box, Color("3d3466") if entry.done else Color("2a2448"))
+				draw_rect(box, UI_HOVER if entry.done else UI_SURFACE_ALT)
 				if entry.done: _pixel_frame(box, Color("ffd46f"))
 				_draw_fit(("* " if entry.done else "") + str(entry.title), box.position + Vector2(12, 15), 218, 11, Color("ffe6a1") if entry.done else Color("b3a8cc"))
 				_draw_fit("%d/%d" % [int(entry.progress), int(entry.goal)], box.position + Vector2(232, 15), 102, 11, Color("9ee2a2") if entry.done else Color("b3a8cc"), HORIZONTAL_ALIGNMENT_RIGHT)

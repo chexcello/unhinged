@@ -4,12 +4,16 @@ extends SceneTree
 ## Exercises gathering, tool tiers, crafting, farming, building, day/night, combat,
 ## bosses, villagers/quests, fishing, and a full save -> reload round trip.
 
+const TEST_SAVE_FILES := ["unhinged_progress.json", "unhinged_progress.json.bak", "unhinged_progress.json.tmp"]
+
 var game: Node
 var failures: Array = []
 var passes := 0
 var step := 0
 var wait := 0
+var finishing := false
 var snapshot: Dictionary = {}
+var original_save_files: Dictionary = {}
 
 func check(condition: bool, label: String) -> void:
 	if condition:
@@ -20,10 +24,7 @@ func check(condition: bool, label: String) -> void:
 		print("  FAIL ", label)
 
 func _initialize() -> void:
-	var dir := DirAccess.open("user://")
-	if dir:
-		for f in ["unhinged_progress.json", "unhinged_progress.json.bak", "unhinged_progress.json.tmp"]:
-			if dir.file_exists(f): dir.remove(f)
+	_backup_and_clear_test_saves()
 	_boot()
 
 func _boot() -> void:
@@ -31,8 +32,10 @@ func _boot() -> void:
 	game = scene.instantiate()
 	root.add_child(game)
 	current_scene = game
+	game.set("save_timer", 999999.0)
 
 func _process(_delta: float) -> bool:
+	if finishing: return false
 	if wait > 0:
 		wait -= 1
 		return false
@@ -68,13 +71,54 @@ func _process(_delta: float) -> bool:
 		14: _verify_reload()
 		15: _test_v1_migration()
 		16:
-			var d := DirAccess.open("user://")
-			for f in ["unhinged_progress.json", "unhinged_progress.json.bak", "unhinged_progress.json.tmp"]:
-				if d and d.file_exists(f): d.remove(f)
+			if is_instance_valid(game):
+				root.remove_child(game)
+				game.free()
+			_restore_test_saves()
 			print("\nRESULT: %d passed, %d failed" % [passes, failures.size()])
 			for f in failures: print("  FAILED: ", f)
-			quit(1 if failures.size() > 0 else 0)
+			_finish_tests(1 if failures.size() > 0 else 0)
 	return false
+
+func _backup_and_clear_test_saves() -> void:
+	var dir := DirAccess.open("user://")
+	if dir == null:
+		failures.append("could not open user data directory for save isolation")
+		return
+	for file_name in TEST_SAVE_FILES:
+		var path := "user://%s" % file_name
+		if dir.file_exists(file_name):
+			original_save_files[file_name] = FileAccess.get_file_as_bytes(path)
+			dir.remove(file_name)
+			if dir.file_exists(file_name): failures.append("could not isolate existing save file %s" % file_name)
+
+func _restore_test_saves() -> void:
+	var dir := DirAccess.open("user://")
+	if dir == null:
+		failures.append("could not reopen user data directory to restore saves")
+		return
+	for file_name in TEST_SAVE_FILES:
+		if dir.file_exists(file_name):
+			dir.remove(file_name)
+			if dir.file_exists(file_name):
+				failures.append("could not remove test save file %s" % file_name)
+				continue
+		if original_save_files.has(file_name):
+			var output := FileAccess.open("user://%s" % file_name, FileAccess.WRITE)
+			if output == null:
+				failures.append("could not restore original save file %s" % file_name)
+			else:
+				output.store_buffer(original_save_files[file_name])
+				output.flush()
+				if output.get_error() != OK:
+					failures.append("could not restore original save file %s" % file_name)
+				output.close()
+
+func _finish_tests(exit_code: int) -> void:
+	finishing = true
+	root.get_node("GameAudio").call("stop_all_audio")
+	await create_timer(0.2, true).timeout
+	quit(exit_code)
 
 func _find(kind: String) -> Node2D:
 	for node in get_nodes_in_group("gatherables"):
@@ -343,7 +387,8 @@ func _test_day_night() -> void:
 	check(not game.is_night and game.day_count == day_before + 1, "dawn advances the day")
 	check(int(game.progression.call("stat", "nights_survived")) >= 1, "nights survived counted")
 	check(game.call("_season_for", 8) == 1 and game.call("_season_for", 22) == 3, "seasons rotate every 7 days")
-	check(game.call("forecast_night", 5).begins_with("quiet") or true, "forecast works")
+	var forecast: String = game.call("forecast_night", 5)
+	check(not forecast.is_empty(), "forecast contains night guidance")
 	var kinds := {}
 	for d in range(1, 13): kinds[str(game.call("forecast_night", d)).split(":")[0]] = true
 	check(kinds.has("blood moon"), "blood moon nights exist")
@@ -433,9 +478,67 @@ func _test_new_ui_and_fixes() -> void:
 	check(waters.size() == 11, "river + 10 ponds exist (%d)" % waters.size())
 	for w in waters:
 		check(w.z_index > game.arena.z_index, "water node renders above arena ground")
+	var river: Node2D
+	var ponds: Array[Node2D] = []
+	for water in waters:
+		if water.has_method("center_y"):
+			river = water
+		else:
+			ponds.append(water)
+	check(river != null and ponds.size() == 10, "water sources include one river and ten ponds")
+	if river != null:
+		var world_scale := Vector2(4096.0 / 2880.0, 3072.0 / 1920.0)
+		for pond in ponds:
+			var center := Vector2(pond.position.x / world_scale.x, pond.position.y / world_scale.y)
+			var radius: Vector2 = pond.get("radius") * 1.07
+			var overlaps_river := false
+			for offset in range(-int(ceil(radius.x)), int(ceil(radius.x)) + 1):
+				var x_ratio := float(offset) / radius.x
+				if absf(x_ratio) > 1.0: continue
+				var pond_half_height := radius.y * sqrt(1.0 - x_ratio * x_ratio)
+				var river_center_y: float = river.call("center_y", center.x + offset)
+				if center.y + pond_half_height >= river_center_y - 65.0 and center.y - pond_half_height <= river_center_y + 65.0:
+					overlaps_river = true
+					break
+			check(not overlaps_river, "pond at (%d, %d) clears river shoreline" % [int(center.x), int(center.y)])
+	game.hud_view.call("show_menu", "eat", "EAT SOMETHING", "FOOD HEALS AND GIVES TEMPORARY BUFFS", [], "CLICK TO EAT  -  ESC TO CLOSE")
+	var eat_title := game.hud_view.menu_panel.get_child(0).get_child(0) as Label
+	var eat_panel_style := game.hud_view.menu_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	check(eat_title.custom_minimum_size.y >= 26.0, "eat menu title has dedicated vertical clearance")
+	check(eat_panel_style.content_margin_top >= 40.0, "eat menu title clears the outer frame")
+	game.hud_view.close_menu()
+	var test_upgrades: Array[UpgradeData] = []
+	for index in range(3):
+		var option := UpgradeData.new()
+		option.display_name = "UPGRADE %d" % index
+		option.description = "A TEST UPGRADE"
+		test_upgrades.append(option)
+	game.hud_view.show_upgrade_choices(test_upgrades)
+	var choice_style := game.hud_view.choice_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	var choice_row := game.hud_view.choice_panel.get_child(0).get_child(1) as HBoxContainer
+	var first_choice_card := (choice_row.get_child(0) as Button).get_child(0) as VBoxContainer
+	var last_choice_card := (choice_row.get_child(2) as Button).get_child(0) as VBoxContainer
+	check(choice_style.content_margin_left >= 44.0 and choice_style.content_margin_right >= 44.0, "upgrade cards have a gap from the outer frame")
+	check(first_choice_card.offset_left >= 20.0 and last_choice_card.offset_right <= -20.0, "outer upgrade text clears choice borders")
+	game.hud_view.close_upgrade_choices()
+	check(game.hud_view.pixel_font.fixed_size == 16, "HUD keeps its original bitmap font size")
+	check(game.hud_view.hud_pause_btn.get_global_rect().end.x < game.hud_view.hud_keys_btn.get_global_rect().position.x, "default HUD pause and keys buttons do not overlap")
+	game.hud_view.call("show_main_menu", true, "SAVE: DAY 1")
+	var menu_card := game.hud_view.main_menu_panel.get_child(1) as PanelContainer
+	check(is_equal_approx(menu_card.anchor_left, 0.5) and is_equal_approx(menu_card.anchor_top, 0.5) and is_equal_approx(menu_card.offset_left, -360.0) and is_equal_approx(menu_card.offset_top, -190.0) and is_equal_approx(menu_card.offset_right, 360.0) and is_equal_approx(menu_card.offset_bottom, 190.0), "main menu card floats centered in the viewport")
+	var menu_content := menu_card.get_child(0) as HBoxContainer
+	var brand_column := menu_content.get_child(0) as VBoxContainer
+	var action_column := menu_content.get_child(1) as VBoxContainer
+	var logo_box := brand_column.get_child(1) as PanelContainer
+	var continue_button := action_column.get_child(2) as Button
+	check(menu_content.get_child_count() == 2, "main menu separates branding and actions")
+	check(logo_box.get_child(0) is VBoxContainer, "pixel logo has a dedicated title block")
+	check(continue_button.text == "CONTINUE JOURNEY", "saved game is the primary menu action")
+	game.hud_view.call("close_main_menu")
 	# Pause menu
 	game.call("_toggle_pause_menu")
 	check(game.pause_open and paused and game.hud_view.pause_open, "pause menu opens and pauses")
+	check(game.hud_view.pause_panel.get_child_count() == 1, "pause panel has no outer outline")
 	game.call("_toggle_keybinds")
 	check(game.hud_view.keybinds_open, "keybinds modal opens from pause menu")
 	game.call("_toggle_keybinds")
@@ -445,6 +548,9 @@ func _test_new_ui_and_fixes() -> void:
 	# Game over Spacebar handling while paused
 	game.call("_on_player_died")
 	check(game.game_over and paused and game.hud_view.ended, "death pauses and opens game over panel")
+	var game_over_style := game.hud_view.game_over_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	check(game.hud_view.game_over_panel.custom_minimum_size == Vector2(480.0, 248.0), "out-of-luck box keeps its original size")
+	check(game_over_style.content_margin_left >= 32.0 and game_over_style.content_margin_top >= 28.0, "out-of-luck text clears the red frame")
 	game.death_restart_delay = 0.0
 	var fake_space := InputEventKey.new()
 	fake_space.pressed = true

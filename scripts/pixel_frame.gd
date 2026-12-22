@@ -1,7 +1,7 @@
 extends Control
 
 var frame_color := Color("ffffff")
-var outer_color := Color("120f20")
+var outer_color := Color("0a141b")
 
 func set_color(value: Color) -> void:
 	frame_color = value

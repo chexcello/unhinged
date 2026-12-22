@@ -185,6 +185,7 @@ func apply_slow(seconds: float) -> void:
 
 func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 	if death_started: return
+	GameAudio.play_sfx(&"enemy_hit")
 	health -= amount
 	flash_timer = 0.12
 	revealed = true
@@ -247,35 +248,67 @@ func _draw() -> void:
 	elif enemy_type == "wraith": alpha = 0.7
 	body_color.a = alpha
 	draw_rect(Rect2(-size - 2.0, size * 0.55, (size + 2.0) * 2.0, 7), Color(0.12, 0.10, 0.19, 0.52 * alpha))
+	var locomotion := clampf(velocity.length() / maxf(move_speed, 1.0), 0.0, 1.0)
+	var hover := sin(clock * 3.2) * 1.6 if enemy_type in FLYING_TYPES or enemy_type == "wraith" else absf(sin(clock * 10.0)) * 1.5 * locomotion
+	draw_set_transform(Vector2(0, -hover), 0.0, Vector2.ONE)
 	if elite:
 		draw_rect(Rect2(-size - 3, -size - 3, size * 2.0 + 6, size * 1.7 + 6), Color(1.0, 0.85, 0.35, 0.85))
 	match enemy_type:
 		"slime", "slimelet":
 			var squish := 1.0 + maxf(0.0, sin(clock * 6.0)) * 0.18
-			draw_rect(Rect2(-size * squish, -size / squish + size * 0.3, size * 2.0 * squish, size * 1.4 / squish), body_color)
-			draw_rect(Rect2(-size * 0.5, -size * 0.4, size * 0.5, size * 0.3), Color(1, 1, 1, 0.5))
+			var slime_box := Rect2(-size * squish, -size / squish + size * 0.3, size * 2.0 * squish, size * 1.4 / squish)
+			draw_rect(slime_box.grow(2.0), Color("263c3a", alpha))
+			draw_rect(slime_box, body_color)
+			draw_rect(Rect2(-size * 0.5, -size * 0.4, size * 0.5, size * 0.3), Color(1, 1, 1, 0.5 * alpha))
+			draw_rect(Rect2(size * 0.28, size * 0.25, size * 0.55, 3), body_color.darkened(0.18))
 		"skeleton":
+			draw_rect(Rect2(-size * 0.7 - 2, -size - 2, size * 1.4 + 4, size * 1.1 + 4), Color("40364a"))
 			draw_rect(Rect2(-size * 0.7, -size, size * 1.4, size * 1.1), body_color)
-			draw_rect(Rect2(-size * 0.5, size * 0.1, size, size * 0.9), body_color.darkened(0.15))
-			draw_rect(Rect2(size * 0.6, -size * 0.6, 3, size * 1.6), Color("8a6444"))
+			draw_rect(Rect2(-size * 0.5, size * 0.1, size, size * 0.9), Color("40364a"))
+			draw_rect(Rect2(-size * 0.35, size * 0.15, size * 0.7, size * 0.78), body_color.darkened(0.08))
+			draw_rect(Rect2(-size * 0.48, -size * 0.68, size * 0.96, 3), Color("fff3dc"))
+			draw_rect(Rect2(size * 0.6, -size * 0.6, 4, size * 1.6), Color("483746"))
+			draw_rect(Rect2(size * 0.6, -size * 0.6, 2, size * 1.6), Color("b18a5c"))
 		"golem", "crag_golem":
+			draw_rect(Rect2(-size - 2, -size - 2, size * 2.0 + 4, size * 1.7 + 4), Color("292b3d"))
 			draw_rect(Rect2(-size, -size, size * 2.0, size * 1.7), body_color)
-			draw_rect(Rect2(-size * 1.3, -size * 0.5, size * 0.4, size), body_color.darkened(0.2))
-			draw_rect(Rect2(size * 0.9, -size * 0.5, size * 0.4, size), body_color.darkened(0.2))
+			draw_rect(Rect2(-size * 1.3, -size * 0.5, size * 0.4, size), body_color.darkened(0.28))
+			draw_rect(Rect2(size * 0.9, -size * 0.5, size * 0.4, size), body_color.darkened(0.28))
+			draw_rect(Rect2(-size * 0.7, -size * 0.72, size * 0.65, size * 0.3), body_color.lightened(0.18))
+			draw_rect(Rect2(size * 0.15, -size * 0.88, size * 0.55, size * 0.25), body_color.lightened(0.1))
 			draw_rect(Rect2(-size * 0.6, -size * 0.9, size * 0.5, size * 0.3), Color("d98a55"))
+			draw_rect(Rect2(size * 0.18, size * 0.25, size * 0.7, size * 0.3), Color("4a4350"))
 		"wraith":
-			draw_colored_polygon(PackedVector2Array([Vector2(-size, -size), Vector2(size, -size), Vector2(size, size * 0.6), Vector2(size * 0.4, size * 0.2 + sin(clock * 8.0) * 3.0), Vector2(0, size), Vector2(-size * 0.5, size * 0.3), Vector2(-size, size * 0.8)]), body_color)
+			var wave := sin(clock * 8.0) * 3.0
+			var wraith_points := PackedVector2Array([Vector2(-size, -size), Vector2(size, -size), Vector2(size, size * 0.6), Vector2(size * 0.4, size * 0.2 + wave), Vector2(0, size), Vector2(-size * 0.5, size * 0.3), Vector2(-size, size * 0.8)])
+			var outline_points := PackedVector2Array()
+			for point in wraith_points:
+				outline_points.append(point + Vector2(2, 2))
+			draw_colored_polygon(outline_points, Color("554b72", alpha))
+			draw_colored_polygon(wraith_points, body_color)
+			draw_rect(Rect2(-size * 0.55, -size * 0.75, size * 1.1, 3), Color("e4ddff", alpha))
 		"rootmaw":
+			draw_rect(Rect2(-size - 2, -size - 2, size * 2.0 + 4, size * 1.7 + 4), Color("392d2b"))
 			draw_rect(Rect2(-size, -size, size * 2.0, size * 1.7), Color("5a4030"))
 			draw_rect(Rect2(-size * 1.2, -size * 1.4, size * 2.4, size * 0.9), body_color)
+			draw_rect(Rect2(-size * 0.75, -size * 1.12, size * 1.5, 3), body_color.lightened(0.2))
 			for i in 4: draw_rect(Rect2(-size + i * size * 0.6, size * 0.6, 5, size * 0.5), Color("5a4030"))
 			draw_rect(Rect2(-size * 0.6, -size * 0.1, size * 1.2, size * 0.3), Color("2a1a14"))
+			draw_rect(Rect2(-size * 0.38, -size * 0.04, 4, 3), Color("f5d477"))
+			draw_rect(Rect2(size * 0.16, -size * 0.04, 4, 3), Color("f5d477"))
 		"bog_mother":
+			draw_rect(Rect2(-size - 2, -size - 2, size * 2.0 + 4, size * 1.5 + 4), Color("30283d"))
 			draw_rect(Rect2(-size, -size * 0.8, size * 2.0, size * 1.5), body_color)
 			draw_rect(Rect2(-size * 1.3, size * 0.2, size * 2.6, size * 0.5), Color("43524a"))
-			for i in 3: draw_rect(Rect2(-size * 0.8 + i * size * 0.6, -size * 1.2, size * 0.3, size * 0.5), Color("6f8c58"))
+			draw_rect(Rect2(-size * 0.7, -size * 0.65, size * 0.55, size * 0.3), body_color.lightened(0.2))
+			for i in 3:
+				draw_rect(Rect2(-size * 0.8 + i * size * 0.6, -size * 1.2, size * 0.3, size * 0.5), Color("6f8c58"))
+				draw_rect(Rect2(-size * 0.8 + i * size * 0.6, -size * 1.3, size * 0.3, size * 0.15), Color("99c36b"))
 		_:
+			draw_rect(Rect2(-size - 2, -size - 2, size * 2.0 + 4, size * 1.7 + 4), Color("28253b", alpha))
 			draw_rect(Rect2(-size, -size, size * 2.0, size * 1.7), body_color)
+			draw_rect(Rect2(-size * 0.7, -size * 0.78, size * 0.65, size * 0.24), body_color.lightened(0.2))
+			draw_rect(Rect2(size * 0.22, size * 0.45, size * 0.62, 3), body_color.darkened(0.22))
 	if enemy_type in ["flying", "bat"]:
 		var flap := sin(Time.get_ticks_msec() * 0.012) * 3.0
 		var wing := Color("b3e5ff") if enemy_type == "flying" else Color("3d3352")
@@ -297,3 +330,4 @@ func _draw() -> void:
 	if health < max_health and alpha > 0.5:
 		draw_rect(Rect2(-size, -size - 12 - (8 if elite else 0), size * 2.0, 3), Color("281e37"))
 		draw_rect(Rect2(-size, -size - 12 - (8 if elite else 0), size * 2.0 * float(health) / float(max_health), 3), Color("ff607a"))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

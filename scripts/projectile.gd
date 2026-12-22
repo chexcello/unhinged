@@ -1,5 +1,7 @@
 extends Area2D
 
+const MAX_ACTIVE_PROJECTILES := 320
+
 var direction := Vector2.RIGHT
 var speed := 560.0
 var damage := 1
@@ -27,6 +29,11 @@ func setup(shot_direction: Vector2, shot_speed: float, shot_damage: int, shot_ti
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	if get_tree().get_nodes_in_group("projectiles").size() >= MAX_ACTIVE_PROJECTILES:
+		queue_free()
+		return
+	add_to_group("projectiles")
+	monitorable = false
 	collision_layer = 8 if owner_team == &"enemy" else 4
 	# Player shots hit enemies + world; enemy shots hit player + world.
 	collision_mask = 5 if owner_team == &"enemy" else 6
@@ -63,7 +70,7 @@ func _physics_process(delta: float) -> void:
 		if pattern == &"boomerang" and is_instance_valid(player_ref):
 			player_ref.weapons.call("restore_boomerang")
 		queue_free()
-	queue_redraw()
+	if pattern in [&"flame", &"homing", &"boomerang"]: queue_redraw()
 
 func _on_body_entered(body: Node2D) -> void:
 	if owner_team == &"enemy" and body.is_in_group("player"):
@@ -98,6 +105,8 @@ func _on_body_entered(body: Node2D) -> void:
 	else:
 		_hit_number(body.global_position, actual_damage, false)
 	body.call("take_damage", actual_damage, direction * (72.0 if pattern == &"rocket" else 28.0))
+	var effects := get_tree().current_scene.get_node_or_null("Effects")
+	if effects: effects.call("spawn_burst", global_position, tint, 5)
 	if pattern == &"rocket" or (is_instance_valid(player_ref) and player_ref.explosive_bullets and pattern == &"single"):
 		_explode()
 	elif pattern == &"boomerang":
@@ -141,7 +150,9 @@ func _explode() -> void:
 				_hit_number(enemy.global_position, maxi(1, damage / 2), false)
 				zapped += 1
 	var burst := get_tree().current_scene.get_node_or_null("Effects")
-	if burst: burst.call("spawn_burst", global_position, tint, 12)
+	if burst:
+		burst.call("spawn_burst", global_position, tint, 12)
+		burst.call("spawn_ring", global_position, tint, 76.0, 0.28)
 	queue_free()
 
 func _nearest_target(max_distance: float) -> Node2D:
@@ -161,17 +172,37 @@ func _hit_number(at: Vector2, amount: int, critical: bool) -> void:
 		game.call("spawn_damage_number", at, amount, critical)
 
 func _draw() -> void:
+	var r := maxf(radius, 2.0)
+	draw_set_transform(Vector2.ZERO, direction.angle(), Vector2.ONE)
 	if pattern == &"rocket":
-		draw_rect(Rect2(-radius, -radius, radius * 2.0, radius * 2.0), tint)
-		draw_rect(Rect2(-2, -2, 4, 4), Color("fff1a6"))
+		draw_rect(Rect2(-r * 2.6, -r, r * 4.1, r * 2.0), Color("292b3d"))
+		draw_rect(Rect2(-r * 2.2, -r * 0.65, r * 3.4, r * 1.3), tint.darkened(0.2))
+		draw_rect(Rect2(-r * 1.8, -r * 0.45, r * 2.8, r * 0.6), tint.lightened(0.18))
+		draw_colored_polygon(PackedVector2Array([Vector2(r * 1.5, -r), Vector2(r * 2.8, 0), Vector2(r * 1.5, r)]), tint.lightened(0.12))
+		draw_rect(Rect2(-r * 2.2, -r * 1.5, r * 0.8, r * 0.6), Color("718093"))
+		draw_rect(Rect2(-r * 2.2, r * 0.9, r * 0.8, r * 0.6), Color("718093"))
+		draw_rect(Rect2(-r * 2.8, -r * 0.45, r * 0.6, r * 0.9), Color("ff9a4f"))
+		draw_rect(Rect2(-r * 3.4, -r * 0.25, r * 0.6, r * 0.5), Color("fff1a6"))
 	elif pattern == &"boomerang":
-		draw_arc(Vector2.ZERO, radius, 0.0, PI * 1.5, 8, tint, 4.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(-r * 1.8, -r * 1.2), Vector2(-r * 0.5, -r * 1.0), Vector2(r * 1.5, r * 0.2), Vector2(r * 1.8, r * 0.8), Vector2(r * 1.1, r * 1.3), Vector2(-r * 0.4, r * 0.2), Vector2(-r * 1.8, r * 1.0), Vector2(-r * 2.2, r * 0.4), Vector2(-r * 0.8, -r * 0.1)]), Color("28253b"))
+		draw_colored_polygon(PackedVector2Array([Vector2(-r * 1.4, -r * 0.8), Vector2(-r * 0.5, -r * 0.7), Vector2(r * 1.2, r * 0.3), Vector2(r * 1.4, r * 0.7), Vector2(r * 0.9, r * 0.9), Vector2(-r * 0.5, r * 0.1), Vector2(-r * 1.5, r * 0.7), Vector2(-r * 1.7, r * 0.3), Vector2(-r * 0.7, -r * 0.1)]), tint)
+		draw_rect(Rect2(-r * 1.1, -r * 0.6, r * 0.6, r * 0.25), Color("f1f3ff"))
+		draw_rect(Rect2(r * 0.4, r * 0.25, r * 0.7, r * 0.25), Color("dce5ff"))
 	elif pattern == &"flame":
-		draw_rect(Rect2(-radius, -radius, radius * 2.0, radius * 2.0), Color(tint, 0.45))
-		draw_rect(Rect2(-radius * 0.5, -radius * 0.5, radius, radius), Color("fff0a3", 0.8))
+		draw_rect(Rect2(-r, -r, r * 1.8, r * 2.0), Color(tint, 0.35))
+		draw_rect(Rect2(-r * 0.55, -r * 0.65, r * 1.4, r * 1.3), Color("ff623f", 0.8))
+		draw_rect(Rect2(-r * 0.2, -r * 0.35, r * 0.8, r * 0.7), Color("fff0a3", 0.9))
+		draw_rect(Rect2(r * 0.5, -r * 0.35, r * 0.45, r * 0.35), Color("ffb64f", 0.75))
 	elif pattern == &"homing":
-		draw_rect(Rect2(-radius, -radius, radius * 2.0, radius * 2.0), Color(tint, 0.35))
-		draw_rect(Rect2(-radius * 0.5, -radius * 0.5, radius, radius), tint)
+		draw_colored_polygon(PackedVector2Array([Vector2(0, -r * 1.5), Vector2(r * 1.3, 0), Vector2(0, r * 1.5), Vector2(-r * 1.3, 0)]), Color(tint, 0.3))
+		draw_colored_polygon(PackedVector2Array([Vector2(0, -r), Vector2(r, 0), Vector2(0, r), Vector2(-r, 0)]), tint.darkened(0.1))
+		draw_colored_polygon(PackedVector2Array([Vector2(0, -r), Vector2(r * 0.25, 0), Vector2(0, r * 0.15), Vector2(-r * 0.4, 0)]), Color("ffffff", 0.9))
+	elif pattern in [&"laser", &"pierce"]:
+		draw_rect(Rect2(-r * 2.8, -r * 0.7, r * 5.2, r * 1.4), Color(tint, 0.32))
+		draw_rect(Rect2(-r * 2.2, -r * 0.35, r * 4.4, r * 0.7), tint)
+		draw_rect(Rect2(-r * 1.4, -r * 0.15, r * 3.0, r * 0.3), Color("fff4db", 0.95))
 	else:
-		draw_rect(Rect2(-radius, -radius * 0.5, radius * 2.0, radius), Color(tint, 0.32))
-		draw_rect(Rect2(-radius * 0.55, -radius * 0.5, radius * 1.1, radius), tint)
+		draw_colored_polygon(PackedVector2Array([Vector2(-r * 1.5, -r * 0.65), Vector2(r * 0.7, -r * 0.65), Vector2(r * 1.5, 0), Vector2(r * 0.7, r * 0.65), Vector2(-r * 1.5, r * 0.65)]), Color("28253b"))
+		draw_colored_polygon(PackedVector2Array([Vector2(-r * 1.25, -r * 0.35), Vector2(r * 0.65, -r * 0.35), Vector2(r * 1.1, 0), Vector2(r * 0.65, r * 0.35), Vector2(-r * 1.25, r * 0.35)]), tint)
+		draw_rect(Rect2(-r * 0.9, -r * 0.2, r * 1.2, r * 0.18), Color("ffffff", 0.8))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
