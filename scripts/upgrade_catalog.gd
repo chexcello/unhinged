@@ -1,4 +1,5 @@
 extends RefCounted
+const UpgradeData := preload("res://scripts/upgrade_data.gd")
 
 const UpgradeDataScript := preload("res://scripts/upgrade_data.gd")
 

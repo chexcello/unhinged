@@ -1,5 +1,4 @@
 extends CharacterBody2D
-class_name UnhingedPlayer
 
 signal health_changed(current: int, maximum: int)
 signal died

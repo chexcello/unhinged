@@ -1,0 +1,135 @@
+diff --git a/scripts/enemy_data.gd b/scripts/enemy_data.gd
+index 095efbd..56e0572 100644
+--- a/scripts/enemy_data.gd
++++ b/scripts/enemy_data.gd
+@@ -1,5 +1,4 @@
+ extends Resource
+-class_name EnemyData
+ 
+ @export var id: StringName
+ @export var display_name: String
+diff --git a/scripts/game.gd b/scripts/game.gd
+index a57a418..d924f60 100644
+--- a/scripts/game.gd
++++ b/scripts/game.gd
+@@ -1,4 +1,6 @@
+ extends Node2D
++const UnhingedPlayer := preload("res://scripts/player.gd")
++const UpgradeData := preload("res://scripts/upgrade_data.gd")
+ 
+ const EnemyScene := preload("res://scenes/enemy.tscn")
+ const HudScene := preload("res://scenes/hud.tscn")
+diff --git a/scripts/hud.gd b/scripts/hud.gd
+index 136ee96..ed7315b 100644
+--- a/scripts/hud.gd
++++ b/scripts/hud.gd
+@@ -1,4 +1,7 @@
+ extends Control
++const UnhingedPlayer := preload("res://scripts/player.gd")
++const UpgradeData := preload("res://scripts/upgrade_data.gd")
++const WeaponData := preload("res://scripts/weapon_data.gd")
+ 
+ const PixelFrameScript := preload("res://scripts/pixel_frame.gd")
+ const WORLD_SIZE := Vector2(7168,5376)
+diff --git a/scripts/player.gd b/scripts/player.gd
+index 2479445..6cfb5f0 100644
+--- a/scripts/player.gd
++++ b/scripts/player.gd
+@@ -1,5 +1,4 @@
+ extends CharacterBody2D
+-class_name UnhingedPlayer
+ 
+ signal health_changed(current: int, maximum: int)
+ signal died
+diff --git a/scripts/upgrade_catalog.gd b/scripts/upgrade_catalog.gd
+index e60ae4f..43867ae 100644
+--- a/scripts/upgrade_catalog.gd
++++ b/scripts/upgrade_catalog.gd
+@@ -1,4 +1,5 @@
+ extends RefCounted
++const UpgradeData := preload("res://scripts/upgrade_data.gd")
+ 
+ const UpgradeDataScript := preload("res://scripts/upgrade_data.gd")
+ 
+diff --git a/scripts/upgrade_data.gd b/scripts/upgrade_data.gd
+index df80305..88055f9 100644
+--- a/scripts/upgrade_data.gd
++++ b/scripts/upgrade_data.gd
+@@ -1,5 +1,4 @@
+ extends Resource
+-class_name UpgradeData
+ 
+ @export var id: StringName
+ @export var display_name: String
+diff --git a/scripts/weapon_catalog.gd b/scripts/weapon_catalog.gd
+index 24dd825..e9caafd 100644
+--- a/scripts/weapon_catalog.gd
++++ b/scripts/weapon_catalog.gd
+@@ -1,4 +1,5 @@
+ extends RefCounted
++const WeaponData := preload("res://scripts/weapon_data.gd")
+ 
+ const WeaponDataScript := preload("res://scripts/weapon_data.gd")
+ 
+diff --git a/scripts/weapon_controller.gd b/scripts/weapon_controller.gd
+index 5218791..ba45636 100644
+--- a/scripts/weapon_controller.gd
++++ b/scripts/weapon_controller.gd
+@@ -1,4 +1,6 @@
+ extends Node
++const UnhingedPlayer := preload("res://scripts/player.gd")
++const WeaponData := preload("res://scripts/weapon_data.gd")
+ 
+ const ProjectileScript := preload("res://scripts/projectile.gd")
+ const WeaponCatalog := preload("res://scripts/weapon_catalog.gd")
+diff --git a/scripts/weapon_data.gd b/scripts/weapon_data.gd
+index 0766435..f169b31 100644
+--- a/scripts/weapon_data.gd
++++ b/scripts/weapon_data.gd
+@@ -1,5 +1,4 @@
+ extends Resource
+-class_name WeaponData
+ 
+ @export var id: StringName
+ @export var display_name: String
+diff --git a/scripts/xp_orb.gd b/scripts/xp_orb.gd
+index 5f3b732..55a8c16 100644
+--- a/scripts/xp_orb.gd
++++ b/scripts/xp_orb.gd
+@@ -1,4 +1,5 @@
+ extends Area2D
++const UnhingedPlayer := preload("res://scripts/player.gd")
+ 
+ signal collected(value: int)
+ 
+diff --git a/tests/phase3_tests.gd b/tests/phase3_tests.gd
+index 9bc7649..aa2aae1 100644
+--- a/tests/phase3_tests.gd
++++ b/tests/phase3_tests.gd
+@@ -1,4 +1,6 @@
+ extends SceneTree
++
++const UpgradeData := preload("res://scripts/upgrade_data.gd")
+ ## Phase 3 gameplay verification. Run:
+ ##   godot --headless --path . --script res://tests/phase3_tests.gd
+ ## Exercises gathering, tool tiers, crafting, farming, building, day/night, combat,
+diff --git a/tests/phase4_tests.gd b/tests/phase4_tests.gd
+index 43b8d62..2d58f59 100644
+--- a/tests/phase4_tests.gd
++++ b/tests/phase4_tests.gd
+@@ -1,4 +1,5 @@
+ extends SceneTree
++const UpgradeData := preload("res://scripts/upgrade_data.gd")
+ 
+ const UpgradeCatalog := preload("res://scripts/upgrade_catalog.gd")
+ const SETTINGS_PATH := "user://unhinged_settings.cfg"
+diff --git a/tests/phase4_visual_audit.gd b/tests/phase4_visual_audit.gd
+index 3a18555..8472d8f 100644
+--- a/tests/phase4_visual_audit.gd
++++ b/tests/phase4_visual_audit.gd
+@@ -1,4 +1,5 @@
+ extends SceneTree
++const UpgradeData := preload("res://scripts/upgrade_data.gd")
+ 
+ const UpgradeCatalog := preload("res://scripts/upgrade_catalog.gd")
+ const OUTPUT_DIR := "/tmp/unhinged_phase4_visuals"

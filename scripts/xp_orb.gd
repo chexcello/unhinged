@@ -1,4 +1,5 @@
 extends Area2D
+const UnhingedPlayer := preload("res://scripts/player.gd")
 
 signal collected(value: int)
 

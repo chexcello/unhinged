@@ -1,4 +1,5 @@
 extends SceneTree
+const UpgradeData := preload("res://scripts/upgrade_data.gd")
 
 const UpgradeCatalog := preload("res://scripts/upgrade_catalog.gd")
 const SETTINGS_PATH := "user://unhinged_settings.cfg"

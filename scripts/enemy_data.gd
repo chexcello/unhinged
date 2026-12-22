@@ -1,5 +1,4 @@
 extends Resource
-class_name EnemyData
 
 @export var id: StringName
 @export var display_name: String

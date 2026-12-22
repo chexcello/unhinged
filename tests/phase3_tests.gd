@@ -1,4 +1,6 @@
 extends SceneTree
+
+const UpgradeData := preload("res://scripts/upgrade_data.gd")
 ## Phase 3 gameplay verification. Run:
 ##   godot --headless --path . --script res://tests/phase3_tests.gd
 ## Exercises gathering, tool tiers, crafting, farming, building, day/night, combat,

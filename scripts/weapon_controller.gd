@@ -1,4 +1,6 @@
 extends Node
+const UnhingedPlayer := preload("res://scripts/player.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 const ProjectileScript := preload("res://scripts/projectile.gd")
 const WeaponCatalog := preload("res://scripts/weapon_catalog.gd")

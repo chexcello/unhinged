@@ -1,4 +1,5 @@
 extends RefCounted
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 const WeaponDataScript := preload("res://scripts/weapon_data.gd")
 

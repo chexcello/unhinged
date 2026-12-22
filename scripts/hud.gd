@@ -1,4 +1,7 @@
 extends Control
+const UnhingedPlayer := preload("res://scripts/player.gd")
+const UpgradeData := preload("res://scripts/upgrade_data.gd")
+const WeaponData := preload("res://scripts/weapon_data.gd")
 
 const PixelFrameScript := preload("res://scripts/pixel_frame.gd")
 const WORLD_SIZE := Vector2(7168,5376)

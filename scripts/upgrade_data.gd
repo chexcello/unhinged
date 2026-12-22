@@ -1,5 +1,4 @@
 extends Resource
-class_name UpgradeData
 
 @export var id: StringName
 @export var display_name: String

@@ -1,4 +1,6 @@
 extends Node2D
+const UnhingedPlayer := preload("res://scripts/player.gd")
+const UpgradeData := preload("res://scripts/upgrade_data.gd")
 
 const EnemyScene := preload("res://scenes/enemy.tscn")
 const HudScene := preload("res://scenes/hud.tscn")
