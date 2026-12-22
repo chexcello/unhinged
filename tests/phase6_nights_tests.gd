@@ -106,6 +106,8 @@ func _run() -> void:
 	for e in get_nodes_in_group("enemies"): e.free()
 	game.queue_free()
 	await process_frame
+	for fname in ["unhinged_progress.json", "unhinged_progress.json.bak", "unhinged_progress.json.tmp"]:
+		DirAccess.remove_absolute("user://" + fname)  # keep test runs independent
 	print("PHASE 6 NIGHTS RESULT: %d passed, %d failed" % [passes, failures.size()])
 	for failure in failures: push_error(failure)
 	quit(1 if not failures.is_empty() else 0)

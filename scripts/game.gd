@@ -94,6 +94,9 @@ const WILDLIFE_SPECS := [
 	{"kind":"moon_wisp", "at":Vector2(2700, 1680)}, {"kind":"storm_stag", "at":Vector2(4420, 760)},
 	{"kind":"glassback_tortoise", "at":Vector2(3300, 1020)}, {"kind":"frost_fox", "at":Vector2(1740, 2670)},
 	{"kind":"bellcap_bird", "at":Vector2(3330, 2540)},
+	{"kind":"rock_mimic", "at":Vector2(2150, 300)}, {"kind":"rock_mimic", "at":Vector2(2620, 340)}, {"kind":"rock_mimic", "at":Vector2(2820, 1010)},
+	{"kind":"snatchling", "at":Vector2(1990, 1290)}, {"kind":"snatchling", "at":Vector2(3150, 1450)},
+	{"kind":"rabbit", "at":Vector2(1260, 560)}, {"kind":"rabbit", "at":Vector2(1110, 610)}, {"kind":"chicken", "at":Vector2(1230, 470)},
 ]
 const BIOME_ENEMIES := {
 	"grassland": ["melee", "fast", "ranged", "slime", "explosive"],
@@ -589,7 +592,7 @@ func _spawn_animal(index: int) -> void:
 	animal.call("configure", spec.kind)
 	animal.position = _world_point(spec.at)
 	actors_root.add_child(animal)
-	animal.meat_dropped.connect(_on_meat_dropped.bind(str(spec.kind)))
+	animal.meat_dropped.connect(_on_meat_dropped.bind(str(spec.kind), animal))
 	wildlife_nodes[index] = animal
 	if in_home: animal.visible = false
 
@@ -707,7 +710,18 @@ func _on_blueprint_found(name: String, rarity: String) -> void:
 	_update_hud("%s BLUEPRINT - %s: CRAFT AT HOME" % [rarity, name])
 	message_timer = 4.0
 
-func _on_meat_dropped(amount: int, at: Vector2, kind: String = "chicken") -> void:
+func _on_meat_dropped(amount: int, at: Vector2, kind: String = "chicken", animal: Node = null) -> void:
+	if kind in ["rock_mimic", "snatchling"]:
+		var loot: Dictionary = animal.call("special_loot") if is_instance_valid(animal) else {}
+		var parts: Array[String] = []
+		for item in loot:
+			if int(loot[item]) <= 0: continue
+			add_inventory(str(item), int(loot[item]), false)
+			parts.append("+%d %s" % [int(loot[item]), ItemDB.item_name(str(item))])
+		spawn_burst(at, Color("ffd96b"), 9)
+		toast(("CAUGHT IT! " + "  ".join(parts)) if not parts.is_empty() else "CAUGHT IT!", 2.6)
+		if is_instance_valid(world_depth): world_depth.call("change_factor", 1.5, "ODD CREATURES TAKE NOTICE", false)
+		return
 	add_inventory("raw_meat", amount)
 	if kind == "chicken": add_inventory("feather", randi_range(1, 2), false)
 	else: add_inventory("hide", randi_range(1, 2), false)
@@ -834,6 +848,8 @@ func _use_station(station: Node2D) -> void:
 			world_depth.call("try_secret_puzzle", str(station.get_meta("secret_id", "")))
 		&"giant_chicken":
 			world_depth.call("interact_giant_chicken")
+		&"gloop":
+			world_depth.call("interact_gloop")
 		&"oddity_site":
 			world_depth.call("interact_oddity")
 		&"stove", &"cooker":

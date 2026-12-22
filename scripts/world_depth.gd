@@ -15,6 +15,9 @@ var world_flags: Dictionary = {}
 var merchant_station: Area2D
 var oddity_station: Area2D
 var event_content_nodes: Array[Node] = []
+var gloop_node: Node2D
+var companion_timer := 0.0
+const GLOOP_GIFTS := [["glowcap", 2], ["berries", 4], ["seeds", 3], ["odd_egg", 1], ["bait", 6], ["relic_shard", 1]]
 const AnimalScene := preload("res://scenes/animal.tscn")
 const ResourceScript := preload("res://scripts/resource_node.gd")
 const Biomes := preload("res://scripts/biomes.gd")
@@ -95,12 +98,19 @@ func from_dict(data: Dictionary) -> void:
 			village.call("set_settlement_level", settlement_level)
 	_refresh_event_station()
 	_spawn_event_content()
+	_spawn_companions()
 
 func on_new_day(day: int) -> void:
 	event_cooldown = maxi(0, event_cooldown - 1)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed + day * 31337
 	change_factor(-rng.randf_range(0.5, 1.8), "A QUIETER DAY", false)
+	if not world_flags.has("gloop") and factor_level() >= 2 and day >= 3 and rng.randf() < 0.5:
+		world_flags["gloop"] = {"gift_day": 0, "met_day": day}
+		_spawn_companions()
+		if is_instance_valid(game):
+			var hud: Node = game.get("hud_view")
+			if is_instance_valid(hud): hud.call("show_banner", "SOMETHING FOLLOWS YOU", "A SMALL PURPLE GLOOP HAS CHOSEN YOU. NOBODY KNOWS WHY")
 	if active_event.is_empty() and event_cooldown == 0:
 		roll_event(day)
 	update_settlement()
@@ -157,6 +167,10 @@ func roll_event(day: int) -> void:
 	if is_instance_valid(game): game.call("_save_progress")
 
 func _process(delta: float) -> void:
+	companion_timer -= delta
+	if companion_timer <= 0.0:
+		companion_timer = 2.0
+		_spawn_companions()
 	if active_event.is_empty(): return
 	event_timer -= delta
 	if event_timer > 0.0: return
@@ -456,3 +470,39 @@ func try_secret_puzzle(id: String) -> void:
 	for item in cost.keys():
 		game.call("remove_inventory", str(item), int(cost[item]))
 	on_secret_discovered(id)
+
+## The gloop is a harmless companion that appears once the world gets strange and then stays with this save.
+func _spawn_companions() -> void:
+	if not world_flags.has("gloop") or is_instance_valid(gloop_node) or not is_instance_valid(game): return
+	var actor_root: Node = game.get("actors_root")
+	var player: Node2D = game.get("player") as Node2D
+	if not is_instance_valid(actor_root) or not is_instance_valid(player) or bool(game.get("in_home")): return
+	gloop_node = AnimalScene.instantiate() as Node2D
+	gloop_node.call("configure", "gloop")
+	actor_root.add_child(gloop_node)
+	gloop_node.global_position = player.global_position + Vector2(-70, 30)
+
+func interact_gloop() -> void:
+	if not is_instance_valid(game) or not world_flags.has("gloop"): return
+	var data: Dictionary = world_flags["gloop"]
+	var day := int(game.get("day_count"))
+	if int(data.get("gift_day", 0)) < day:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = world_seed + day * 4099
+		var gift: Array = GLOOP_GIFTS[rng.randi_range(0, GLOOP_GIFTS.size() - 1)]
+		data["gift_day"] = day
+		world_flags["gloop"] = data
+		game.call("add_inventory", str(gift[0]), int(gift[1]), false)
+		game.call("toast", "THE GLOOP COUGHS UP %d %s. IT SEEMS PROUD" % [int(gift[1]), str(gift[0]).replace("_", " ").to_upper()], 3.0)
+		game.call("_save_progress")
+		return
+	game.call("toast", gloop_remark(), 3.0)
+
+func gloop_remark() -> String:
+	var weather := str(game.get("weather")) if is_instance_valid(game) else "clear"
+	if bool(game.get("is_night")): return "THE GLOOP GLOWS A LITTLE. IT IS NOT AFRAID OF THE DARK. YOU MIGHT BE"
+	if weather == "rain": return "THE GLOOP IS HAPPIER IN THE RAIN. IT IS NOW 10% LARGER"
+	if weather == "snow": return "THE GLOOP HAS FROZEN SLIGHTLY. IT WOBBLES SLOWER, WITH DIGNITY"
+	if not active_event.is_empty(): return "THE GLOOP STARES TOWARD %s. IT KNOWS SOMETHING" % str(active_event.get("name", "SOMETHING"))
+	if factor_level() >= 4: return "THE GLOOP HUMS IN A KEY THAT DOES NOT EXIST"
+	return ["THE GLOOP BLINKS. BOTH EYES. SEPARATELY", "THE GLOOP HAS NO GIFT TODAY. IT OFFERS SOLIDARITY", "THE GLOOP IS FOLLOWING YOU. IT IS NOT SORRY"][int(Time.get_ticks_msec() / 1000) % 3]

@@ -14,6 +14,13 @@ var flash := 0.0
 var dead := false
 var animation_clock := 0.0
 var facing := 1.0
+# Phase 6 personalities
+var awake := false            # rock mimic: false while it pretends to be a rock
+var stolen: Dictionary = {}   # snatchling loot, returned double if caught
+var steal_cooldown := 0.0
+var prey: Node2D               # fox hunting target
+var hunt_timer := 0.0
+var silent_death := false
 
 func configure(kind: String) -> void:
 	animal_type = kind
@@ -54,6 +61,18 @@ func configure(kind: String) -> void:
 			health = 12
 			move_speed = 18.0
 			meat_yield = 0
+		"rock_mimic":
+			health = 3
+			move_speed = 96.0
+			meat_yield = 0
+		"snatchling":
+			health = 2
+			move_speed = 92.0
+			meat_yield = 0
+		"gloop":
+			health = 99
+			move_speed = 58.0
+			meat_yield = 0
 		_:
 			health = 2
 			move_speed = 30.0
@@ -62,12 +81,16 @@ func configure(kind: String) -> void:
 	if kind == "giant_chicken":
 		set_meta("kind", &"giant_chicken")
 		set_meta("title", "THE BIG PECK")
+	elif kind == "gloop":
+		set_meta("kind", &"gloop")
+		set_meta("title", "GLOOP")
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_to_group("wildlife")
 	player = get_tree().get_first_node_in_group("player") as Node2D
-	if animal_type == "giant_chicken": add_to_group("stations")
+	if animal_type in ["giant_chicken", "gloop"]: add_to_group("stations")
+	if animal_type in ["rabbit", "chicken"]: add_to_group("prey")
 
 func _physics_process(delta: float) -> void:
 	if dead: return
@@ -77,7 +100,15 @@ func _physics_process(delta: float) -> void:
 	if wander_timer <= 0.0:
 		wander_timer = randf_range(1.0, 2.6)
 		wander_direction = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
+	steal_cooldown = maxf(0.0, steal_cooldown - delta)
 	var target_velocity := wander_direction * move_speed * 0.42
+	var special := _personality_velocity(delta)
+	if special != Vector2.INF:
+		velocity = velocity.move_toward(special, 220.0 * delta)
+		move_and_slide()
+		if absf(velocity.x) > 1.0: facing = signf(velocity.x)
+		queue_redraw()
+		return
 	if is_instance_valid(player):
 		var from_player := global_position - player.global_position
 		if animal_type not in ["giant_chicken", "glassback_tortoise"] and from_player.length() < 165.0:
@@ -89,15 +120,115 @@ func _physics_process(delta: float) -> void:
 	if absf(velocity.x) > 1.0: facing = signf(velocity.x)
 	queue_redraw()
 
+## Returns a velocity for creatures with their own behaviour, or Vector2.INF for ordinary wandering.
+func _personality_velocity(delta: float) -> Vector2:
+	var to_player := (player.global_position - global_position) if is_instance_valid(player) else Vector2(9999, 0)
+	match animal_type:
+		"rock_mimic":
+			if not awake:
+				if to_player.length() < 96.0:
+					awake = true
+					_toast("THAT ROCK JUST GREW LEGS!")
+				return Vector2.ZERO
+			if to_player.length() > 520.0:
+				awake = false   # far enough away: it settles down and pretends again
+				return Vector2.ZERO
+			return -to_player.normalized() * move_speed
+		"snatchling":
+			if not stolen.is_empty():
+				if to_player.length() > 900.0: return Vector2.ZERO
+				return -to_player.normalized() * move_speed * 1.15
+			var game := _game()
+			if steal_cooldown <= 0.0 and is_instance_valid(game) and int(game.call("count", "coins")) > 0 and to_player.length() < 260.0:
+				if to_player.length() < 36.0:
+					_steal(game)
+					return -to_player.normalized() * move_speed
+				return to_player.normalized() * move_speed * 0.8
+			return Vector2.INF
+		"gloop":
+			if to_player.length() > 2000.0 or to_player.length() < 54.0: return Vector2.ZERO
+			return to_player.normalized() * move_speed * clampf((to_player.length() - 54.0) / 80.0, 0.2, 1.6)
+		"fox", "frost_fox":
+			hunt_timer -= delta
+			if hunt_timer <= 0.0:
+				hunt_timer = 1.2
+				prey = _find_prey()
+			if is_instance_valid(prey) and not bool(prey.get("dead")):
+				var to_prey := prey.global_position - global_position
+				if to_prey.length() < 28.0:
+					prey.call("caught_by_predator")
+					prey = null
+					hunt_timer = 8.0   # well fed, rests a while
+					return Vector2.ZERO
+				return to_prey.normalized() * move_speed * 1.6
+		"rabbit", "chicken":
+			var hunter := _nearest_in_group("predators", 150.0)
+			if is_instance_valid(hunter):
+				return (global_position - hunter.global_position).normalized() * move_speed * 0.95
+	return Vector2.INF
+
+func _find_prey() -> Node2D:
+	if not is_in_group("predators"): add_to_group("predators")
+	return _nearest_in_group("prey", 240.0)
+
+func _nearest_in_group(group: String, radius: float) -> Node2D:
+	var best: Node2D
+	var best_d := radius
+	for node in get_tree().get_nodes_in_group(group):
+		if node == self or not is_instance_valid(node) or not (node is Node2D) or not node.is_visible_in_tree(): continue
+		var d := global_position.distance_to((node as Node2D).global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best
+
+func caught_by_predator() -> void:
+	if dead: return
+	dead = true
+	silent_death = true
+	var game := _game()
+	if is_instance_valid(game) and is_instance_valid(player) and player.global_position.distance_to(global_position) < 360.0:
+		game.call("spawn_burst", global_position, Color("f6e9c8"), 6)
+		_toast("A FOX CAUGHT ITS DINNER")
+	queue_free()
+
+func _steal(game: Node) -> void:
+	var take := mini(int(game.call("count", "coins")), randi_range(3, 8))
+	if take <= 0 or not game.call("remove_inventory", "coins", take): return
+	stolen["coins"] = int(stolen.get("coins", 0)) + take
+	steal_cooldown = 20.0
+	if is_instance_valid(player): velocity = (global_position - player.global_position).normalized() * move_speed * 1.4
+	_toast("A SNATCHLING GRABBED %d COINS! CATCH IT FOR DOUBLE" % take)
+
+## Called by the game when this creature is defeated; returns what the player gets back.
+func special_loot() -> Dictionary:
+	match animal_type:
+		"rock_mimic": return {"stone": 3, "copper_ore": 2, "crystals": 1 if randf() < 0.35 else 0}
+		"snatchling":
+			var loot := {}
+			for k in stolen: loot[k] = int(stolen[k]) * 2
+			if loot.is_empty(): loot["scrap"] = 1
+			return loot
+	return {}
+
+func _game() -> Node:
+	return get_tree().get_first_node_in_group("game")
+
+func _toast(text: String) -> void:
+	var game := _game()
+	if is_instance_valid(game) and is_instance_valid(player) and player.global_position.distance_to(global_position) < 420.0:
+		game.call("toast", text, 2.6)
+
 func _is_bad_weather() -> bool:
 	var game := get_tree().get_first_node_in_group("game")
 	return is_instance_valid(game) and str(game.get("weather")) in ["rain", "snow"]
 
 func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 	if dead: return
-	if animal_type == "giant_chicken":
+	if animal_type in ["giant_chicken", "gloop"]:
 		velocity += impulse
 		return
+	if animal_type == "rock_mimic": awake = true
 	health -= amount
 	flash = 0.15
 	velocity += impulse
@@ -127,6 +258,15 @@ func _draw() -> void:
 		return
 	if animal_type == "bellcap_bird":
 		_draw_bellcap_bird(color)
+		return
+	if animal_type == "rock_mimic":
+		_draw_rock_mimic(walk)
+		return
+	if animal_type == "snatchling":
+		_draw_snatchling(walk)
+		return
+	if animal_type == "gloop":
+		_draw_gloop(walk)
 		return
 	var body_scale := Vector2(1.65, 1.65) if animal_type == "giant_chicken" else Vector2.ONE
 	draw_set_transform(Vector2(0, -absf(sin(animation_clock * 11.0)) * 1.2 * walk), 0.0, body_scale * Vector2(facing, 1.0))
@@ -219,3 +359,50 @@ func _draw_bellcap_bird(color: Color) -> void:
 	draw_rect(Rect2(-3, -10, 3, 3), Color("241d35"))
 	draw_rect(Rect2(-5, 8, 3, 8), Color("63503f"))
 	draw_rect(Rect2(3, 8, 3, 8), Color("63503f"))
+
+func _draw_rock_mimic(walk: float) -> void:
+	var bob := -absf(sin(animation_clock * 14.0)) * 2.0 * walk if awake else 0.0
+	draw_rect(Rect2(-20, 12, 40, 7), Color(0.09, 0.08, 0.14, 0.45))
+	if awake:
+		var step := 3.0 if sin(animation_clock * 18.0) > 0.0 else -3.0
+		for x in [-12.0, -4.0, 6.0, 13.0]:
+			draw_rect(Rect2(x + (step if int(x) % 2 == 0 else -step), 8, 3, 8), Color("3a3240"))
+	draw_set_transform(Vector2(0, bob), 0.0, Vector2(facing, 1.0))
+	draw_rect(Rect2(-18, -14, 36, 26), Color("2c2935"))
+	draw_rect(Rect2(-16, -12, 32, 22), Color("8a8796"))
+	draw_rect(Rect2(-12, -12, 14, 6), Color("a9a6b4"))
+	draw_rect(Rect2(4, 2, 10, 6), Color("6d6a79"))
+	draw_rect(Rect2(-6, -4, 5, 4), Color("e9935a"))
+	if awake:
+		draw_rect(Rect2(6, -8, 4, 4), Color("fff7e8"))
+		draw_rect(Rect2(12, -8, 4, 4), Color("fff7e8"))
+		draw_rect(Rect2(8, -7, 2, 2), Color("10151d"))
+		draw_rect(Rect2(14, -7, 2, 2), Color("10151d"))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_snatchling(walk: float) -> void:
+	var bob := -absf(sin(animation_clock * 16.0)) * 2.5 * walk
+	draw_rect(Rect2(-10, 9, 20, 5), Color(0.09, 0.08, 0.14, 0.45))
+	draw_set_transform(Vector2(0, bob), 0.0, Vector2(facing, 1.0))
+	draw_rect(Rect2(-9, -10, 18, 19), Color("1d2a24"))
+	draw_rect(Rect2(-7, -8, 14, 15), Color("5f8f4e"))
+	draw_rect(Rect2(-11, -12, 5, 6), Color("5f8f4e"))
+	draw_rect(Rect2(6, -12, 5, 6), Color("5f8f4e"))
+	draw_rect(Rect2(-4, -5, 3, 3), Color("ffd96b"))
+	draw_rect(Rect2(2, -5, 3, 3), Color("ffd96b"))
+	draw_rect(Rect2(-3, 1, 7, 2), Color("1d2a24"))
+	if not stolen.is_empty():
+		draw_rect(Rect2(-14, -2, 8, 9), Color("806157"))
+		draw_rect(Rect2(-12, -4, 4, 3), Color("ffd96b"))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_gloop(walk: float) -> void:
+	var squash := 1.0 + sin(animation_clock * 6.0) * 0.08 + walk * 0.1
+	draw_rect(Rect2(-13, 8, 26, 5), Color(0.09, 0.08, 0.14, 0.4))
+	draw_set_transform(Vector2(0, 0), 0.0, Vector2(squash * facing, 2.0 - squash))
+	draw_rect(Rect2(-13, -10, 26, 19), Color("3b2f5c"))
+	draw_rect(Rect2(-11, -12, 22, 20), Color("b48cff"))
+	draw_rect(Rect2(-8, -10, 8, 4), Color("e3d2ff"))
+	draw_rect(Rect2(-5, -4, 3, 4), Color("10151d"))
+	draw_rect(Rect2(3, -4, 3, 4), Color("10151d"))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
