@@ -76,6 +76,8 @@ func _run() -> void:
 
 	display.call("set_journal", 1, game.get("services").call("journal_data"))
 	await _capture("journal", display)
+	display.call("set_journal", 4, game.get("services").call("journal_data"))
+	await _capture("field_guide", display)
 	display.call("set_journal", 0, {})
 
 	game.call("_set_build_mode", true)

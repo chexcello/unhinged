@@ -351,6 +351,8 @@ func _make_sfx(kind: String) -> AudioStreamWAV:
 		"boom": start_frequency = 100.0; end_frequency = 42.0; duration = 0.32; volume = 0.32
 		"reload": start_frequency = 420.0; end_frequency = 660.0; duration = 0.12; volume = 0.14
 		"collect": start_frequency = 660.0; end_frequency = 990.0; duration = 0.16
+		"level_up": start_frequency = 440.0; end_frequency = 1320.0; duration = 0.48; volume = 0.24
+		"upgrade": start_frequency = 520.0; end_frequency = 1040.0; duration = 0.30; volume = 0.22
 		"build": start_frequency = 280.0; end_frequency = 420.0; duration = 0.13
 		"craft": start_frequency = 440.0; end_frequency = 880.0; duration = 0.22
 		"water": start_frequency = 780.0; end_frequency = 520.0; duration = 0.14; volume = 0.14

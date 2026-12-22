@@ -184,6 +184,12 @@ func _fire(direction: Vector2, weapon: WeaponData) -> void:
 	GameAudio.play_sfx(shot_sound)
 	player.show_weapon_attack(direction)
 	cooldown = weapon.cooldown * fire_rate_factor
+	var muzzle := player.global_position + direction * 24.0
+	var fx := get_tree().current_scene.get_node_or_null("Effects")
+	if fx:
+		fx.call("spawn_burst", muzzle, weapon.projectile_color, 4 if weapon.pattern != &"rocket" else 7)
+		if weapon.pattern in [&"rocket", &"shotgun", &"laser"]:
+			fx.call("spawn_ring", muzzle, weapon.projectile_color, 10.0, 0.12)
 	var count := 1 + player.extra_projectiles
 	if weapon.pattern == &"shotgun": count = 7 + player.extra_projectiles
 	for i in count:

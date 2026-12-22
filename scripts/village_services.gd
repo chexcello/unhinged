@@ -160,6 +160,10 @@ func open_npc(id: String, line: String = "") -> void:
 	var villager := _villager(id)
 	var shop_open: bool = villager != null and villager.call("is_shop_open")
 	var body := ("\"%s\"" % (line if not line.is_empty() else _greeting(npc))) + "\n" + _hearts_text(id) + "   (" + str(npc.personality) + ")"
+	if is_instance_valid(game.get("world_depth")):
+		var event_id := str(game.get("world_depth").call("get_active_event_id"))
+		if not event_id.is_empty():
+			body += "\nWORLD EVENT: " + event_id.replace("_", " ").to_upper()
 	var rows: Array = []
 	rows.append({"id": "chat", "name": "CHAT", "tag": "TALK", "detail": "+FRIENDSHIP ONCE A DAY" if int(_p().get("talked_today").get(id, -1)) != current_day else "ALREADY CHATTED TODAY", "ready": true})
 	rows.append({"id": "gift", "name": "GIVE A GIFT", "tag": "GIFT", "detail": "LOVES " + ItemDB.item_name(str(npc.loves)), "ready": int(_p().get("gifted_today").get(id, -1)) != current_day})
@@ -204,6 +208,9 @@ func _villager(id: String) -> Node2D:
 
 func handle_menu(menu_id: String, row_id: String) -> void:
 	var parts := menu_id.split(":")
+	if menu_id == "merchant":
+		game.get("world_depth").call("handle_merchant", row_id)
+		return
 	if parts[0] == "storage":
 		_handle_storage(row_id)
 		return
@@ -226,7 +233,8 @@ func _handle_npc(id: String, npc: Dictionary, row_id: String) -> void:
 			var talked: Dictionary = _p().get("talked_today")
 			if int(talked.get(id, -1)) != current_day:
 				talked[id] = current_day
-				_p().call("add_friendship", id, 1)
+				var amount := 2 if game.get("world_depth").call("is_event_active", "celebration") else 1
+				_p().call("add_friendship", id, amount)
 			open_npc(id, str(lines[index]))
 		"gift": _open_gift(id, npc)
 		"offer":
@@ -270,19 +278,27 @@ func _gift(id: String, npc: Dictionary, item: String) -> void:
 	if not game.call("remove_inventory", item, 1): return
 	gifted[id] = current_day
 	var loved := item == str(npc.loves)
-	_p().call("add_friendship", id, 3 if loved else 1)
+	var amount := 3 if loved else 1
+	if game.get("world_depth").call("is_event_active", "celebration"): amount *= 2
+	_p().call("add_friendship", id, amount)
 	open_npc(id, "OH MY! MY FAVOURITE! YOU REMEMBERED!" if loved else "HOW THOUGHTFUL. THANK YOU.")
 
 func _shop_entries(id: String, npc: Dictionary) -> Array:
 	var season: int = game.call("_season")
 	var out: Array = []
+	var settlement_level := int(game.get("world_depth").call("get_settlement_level"))
 	for entry in npc.get("shop", []):
 		if entry.has("season") and int(entry.season) != season: continue
 		var item := str(entry.item)
 		if item.begins_with("tool:"):
 			var parts := item.split(":")
 			if int(game.get("tools").get(parts[1], 0)) >= int(parts[2]): continue
+		if entry.has("settlement") and settlement_level < int(entry.settlement): continue
 		out.append(entry)
+	if settlement_level >= 3:
+		out.append({"item": "health_tonic", "price": 20})
+	if settlement_level >= 4:
+		out.append({"item": "moon_alloy", "price": 55})
 	return out
 
 func _open_shop(id: String, npc: Dictionary) -> void:
@@ -383,6 +399,15 @@ func _service(id: String, npc: Dictionary, service_id: String) -> void:
 			var discovered: Dictionary = _p().get("discovered")
 			for entry in Biomes.POIS: discovered[entry.id] = true
 			line = "I DREW EVERYTHING ON YOUR MAP! PRESS M! IS IT GOOD? IT'S GOOD RIGHT?"
+		"trail":
+			var discovered: Dictionary = _p().get("discovered")
+			var revealed := 0
+			for entry in Biomes.POIS:
+				if not discovered.has(entry.id) and entry.kind in ["secret","rare","lake","structure"]:
+					discovered[entry.id] = true
+					revealed += 1
+					if revealed >= 4: break
+			line = "FOUR TRAIL MARKERS ADDED. USE THEM BEFORE THE WEATHER CHANGES."
 	game.call("_save_progress")
 	open_npc(id, line)
 
@@ -440,7 +465,57 @@ func journal_data() -> Dictionary:
 	var stats: Array = []
 	for pair in p.STAT_LABELS: stats.append([str(pair[1]), int(p.call("stat", str(pair[0])))])
 	stats.append(["MAP EXPLORED", int(round(float(p.call("explored_ratio")) * 100.0))])
-	return {"quests": quests, "friends": friends, "achievements": achievements, "stats": stats, "done_count": (p.get("quests_done") as Array).size()}
+	var found_fish := 0
+	var fish_ids: Array = p.get("FISH_IDS")
+	var fish: Array = []
+	for fish_id in fish_ids:
+		var found: bool = p.call("has_seen", str(fish_id))
+		if found: found_fish += 1
+		fish.append({"name": ItemDB.item_name(str(fish_id)), "found": found})
+	var discovered: Dictionary = p.get("discovered")
+	var landmarks: Array = []
+	var landmark_count := 0
+	for poi in Biomes.POIS:
+		var is_found := discovered.has(poi.id)
+		if is_found: landmark_count += 1
+		if str(poi.get("kind", "")) == "secret" and not is_found: continue
+		landmarks.append({"name": str(poi.name), "found": is_found})
+	var bosses := [
+		{"id": "rootmaw", "name": "ROOTMAW"},
+		{"id": "crag_golem", "name": "CRAG GOLEM"},
+		{"id": "bog_mother", "name": "BOG MOTHER"},
+		{"id": "gobblegloom", "name": "GOBBLEGLOOM"},
+		{"id": "hollow_king", "name": "HOLLOW KING"},
+		{"id": "ashen_drake", "name": "ASHEN DRAKE"},
+	]
+	for boss in bosses: boss["defeated"] = p.call("is_defeated", str(boss.id))
+	var weapon_count := 0
+	var weapons: Array = []
+	var player: Node = game.get("player")
+	if is_instance_valid(player):
+		var weapon_controller: Node = player.get("weapons")
+		var unlocked_weapons: Array = weapon_controller.get("unlocked")
+		var weapon_data: Array = weapon_controller.get("weapons")
+		for i in unlocked_weapons.size():
+			var is_unlocked := bool(unlocked_weapons[i])
+			if is_unlocked: weapon_count += 1
+			weapons.append({"name": str(weapon_data[i].display_name), "unlocked": is_unlocked})
+	var trials: Array = []
+	var completed_trials: Dictionary = p.get("trials")
+	for trial in p.LONG_TRIALS:
+		trials.append({
+			"title": str(trial.title),
+			"description": str(trial.description),
+			"progress": p.call("trial_progress", trial),
+			"goal": int(trial.goal),
+			"done": completed_trials.has(trial.id),
+		})
+	return {
+		"quests": quests, "friends": friends, "achievements": achievements, "stats": stats,
+		"done_count": (p.get("quests_done") as Array).size(),
+		"collections": {"fish_found": found_fish, "fish_total": fish_ids.size(), "landmarks_found": landmark_count, "landmarks_total": Biomes.POIS.size(), "weapons_found": weapon_count, "weapons_total": weapons.size()},
+		"fish": fish, "landmarks": landmarks, "bosses": bosses, "weapons": weapons, "trials": trials,
+	}
 
 func to_dict() -> Dictionary:
 	return {"home_storage": home_storage, "current_day": current_day, "last_line": last_line}

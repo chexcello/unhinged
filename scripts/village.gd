@@ -6,6 +6,11 @@ const VillagerScript := preload("res://scripts/villager.gd")
 const PixelTexture := preload("res://scripts/pixel_texture.gd")
 
 var villagers: Array[Node2D] = []
+var settlement_level := 1
+
+func set_settlement_level(level: int) -> void:
+	settlement_level = clampi(level, 1, 4)
+	queue_redraw()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -132,6 +137,16 @@ func _draw() -> void:
 	draw_rect(Rect2(-262, 100, 64, 18), Color("b98a5a"))
 	draw_rect(Rect2(-258, 106, 56, 3), Color("6a4430"))
 	draw_rect(Rect2(-258, 111, 40, 3), Color("6a4430"))
+	if settlement_level >= 2:
+		for lantern in [Vector2(-180,-150),Vector2(180,-150),Vector2(-180,150),Vector2(180,150)]:
+			draw_rect(Rect2(lantern + Vector2(-2,-24),Vector2(4,24)),Color("6a4430"))
+			draw_rect(Rect2(lantern + Vector2(-6,-30),Vector2(12,10)),Color("30283a"))
+			draw_rect(Rect2(lantern + Vector2(-3,-27),Vector2(6,6)),Color("ffd46f"))
+	if settlement_level >= 3:
+		draw_rect(Rect2(-90,-190,180,12),Color("30283a"))
+		draw_rect(Rect2(-82,-188,164,8),Color("b6697d"))
+		for i in 5:
+			draw_rect(Rect2(-70+i*34,-202,12,16),Color("d39a55"))
 
 func _draw_stall_goods(id: String, stall: Vector2) -> void:
 	match id:

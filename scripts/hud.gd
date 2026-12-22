@@ -30,6 +30,7 @@ signal keybinds_closed
 signal reset_requested
 signal main_menu_requested
 signal respawn_requested
+signal world_setup_selected(mode: String, character_id: String)
 
 const ItemDB := preload("res://scripts/item_db.gd")
 const Biomes := preload("res://scripts/biomes.gd")
@@ -90,6 +91,8 @@ var main_menu_panel: Control
 var pause_panel: PanelContainer
 var keybinds_panel: PanelContainer
 var reset_panel: PanelContainer
+var world_setup_panel: PanelContainer
+var world_setup_overlay: Control
 var settings_panel: PanelContainer
 var game_over_panel: PanelContainer
 var hud_pause_btn: Button
@@ -100,6 +103,7 @@ var keybinds_open := false
 var reset_open := false
 var settings_open := false
 var reset_context := ""
+var world_setup_open := false
 var rebind_action := ""
 var rebind_button: Button
 var tutorial_open := false
@@ -134,6 +138,9 @@ func _input(event: InputEvent) -> void:
 	if settings_open and event.is_action_pressed("ui_cancel"):
 		close_settings()
 		get_viewport().set_input_as_handled()
+	elif world_setup_open and event.is_action_pressed("ui_cancel"):
+		close_world_setup()
+		get_viewport().set_input_as_handled()
 
 func _build_hud_buttons() -> void:
 	hud_pause_btn = _make_pixel_button("PAUSE", UI_PANEL, Color("b48cff"), 8, Vector2(96, 30))
@@ -147,7 +154,7 @@ func _build_hud_buttons() -> void:
 
 func _update_hud_button_visibility() -> void:
 	if not is_instance_valid(hud_pause_btn) or not is_instance_valid(hud_keys_btn): return
-	var blocked := main_menu_open or ended or tutorial_open or pause_open or keybinds_open or reset_open or settings_open or inventory_open or map_open or journal_page > 0 or not current_menu.is_empty() or is_instance_valid(choice_panel) or is_instance_valid(craft_panel)
+	var blocked := main_menu_open or ended or tutorial_open or pause_open or keybinds_open or reset_open or settings_open or world_setup_open or inventory_open or map_open or journal_page > 0 or not current_menu.is_empty() or is_instance_valid(choice_panel) or is_instance_valid(craft_panel)
 	hud_pause_btn.visible = not blocked
 	hud_keys_btn.visible = not blocked
 	var countdown := int(world_info.get("countdown", -1))
@@ -551,6 +558,7 @@ func clear_game_over() -> void:
 
 func show_main_menu(has_save: bool, summary: String = "") -> void:
 	close_settings()
+	close_world_setup()
 	close_main_menu()
 	close_pause_menu()
 	close_keybinds()
@@ -627,10 +635,9 @@ func show_main_menu(has_save: bool, summary: String = "") -> void:
 	var play_btn := _make_pixel_button("CONTINUE JOURNEY" if has_save else "BEGIN YOUR JOURNEY", Color("315740"), UI_MINT, 11, Vector2(0, 48))
 	play_btn.pressed.connect(func(): play_requested.emit())
 	actions.add_child(play_btn)
-	if has_save:
-		var new_btn := _make_pixel_button("START A NEW WORLD", UI_SURFACE, UI_GOLD, 9, Vector2(0, 38))
-		new_btn.pressed.connect(func(): new_game_requested.emit())
-		actions.add_child(new_btn)
+	var new_btn := _make_pixel_button("START A NEW WORLD" if has_save else "WORLD OPTIONS", UI_SURFACE, UI_GOLD, 9, Vector2(0, 38))
+	new_btn.pressed.connect(func(): new_game_requested.emit())
+	actions.add_child(new_btn)
 	var keys_btn := _make_pixel_button("CONTROLS & KEYBINDS  [K]", UI_SURFACE_ALT, UI_MINT, 9, Vector2(0, 38))
 	keys_btn.pressed.connect(func(): keybinds_requested.emit())
 	actions.add_child(keys_btn)
@@ -653,10 +660,131 @@ func show_main_menu(has_save: bool, summary: String = "") -> void:
 func close_main_menu() -> void:
 	main_menu_open = false
 	close_settings()
+	close_world_setup()
 	if is_instance_valid(main_menu_panel): main_menu_panel.queue_free()
 	main_menu_panel = null
 	_update_hud_button_visibility()
 	queue_redraw()
+
+func show_world_setup(current_mode: String, current_character: String) -> void:
+	close_world_setup()
+	world_setup_open = true
+	world_setup_overlay = Control.new()
+	world_setup_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	world_setup_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.015, 0.035, 0.045, 0.78)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	world_setup_overlay.add_child(backdrop)
+	world_setup_panel = _make_pixel_panel(UI_PANEL, UI_GOLD, Vector2(640, 420), Vector2(160, 60))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	world_setup_panel.add_child(col)
+	col.add_child(_make_label("SET UP A NEW WORLD", 14, UI_GOLD))
+	col.add_child(_make_label("RULES AND STARTING PLAYSTYLE ARE SAVED WITH THIS WORLD.", 8, UI_MUTED))
+
+	var mode_detail := _make_label("", 8, UI_MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	mode_detail.custom_minimum_size.y = 34
+	mode_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 12)
+	var mode_label := _make_label("WORLD RULES", 8, UI_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	mode_label.custom_minimum_size.x = 150
+	mode_row.add_child(mode_label)
+	var mode_option := OptionButton.new()
+	mode_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_option.add_theme_font_override("font", pixel_font)
+	mode_option.add_theme_font_size_override("font_size", 8)
+	var modes := [
+		["standard", "STANDARD"],
+		["relaxed", "RELAXED"],
+		["veteran", "VETERAN"],
+	]
+	var selected_mode := 0
+	for i in modes.size():
+		mode_option.add_item(str(modes[i][1]))
+		mode_option.set_item_metadata(i, str(modes[i][0]))
+		if str(modes[i][0]) == current_mode: selected_mode = i
+	mode_option.select(selected_mode)
+	var mode_descriptions := {
+		"standard": "THE ORIGINAL NIGHT PRESSURE AND REWARD PACE.",
+		"relaxed": "FEWER NIGHT FOES AND FEWER ELITES; BOSSES AND EXPLORATION STAY INTACT.",
+		"veteran": "MORE FOES AND MORE ELITES; ENEMY HEALTH AND DAMAGE ARE NOT INFLATED.",
+	}
+	mode_detail.text = str(mode_descriptions[str(modes[selected_mode][0])])
+	mode_option.item_selected.connect(func(index: int):
+		mode_detail.text = str(mode_descriptions[str(mode_option.get_item_metadata(index))])
+	)
+	mode_row.add_child(mode_option)
+	col.add_child(mode_row)
+	col.add_child(mode_detail)
+
+	var character_detail := _make_label("", 8, UI_MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	character_detail.custom_minimum_size.y = 48
+	character_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var character_row := HBoxContainer.new()
+	character_row.add_theme_constant_override("separation", 12)
+	var character_label := _make_label("STARTING STYLE", 8, UI_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	character_label.custom_minimum_size.x = 150
+	character_row.add_child(character_label)
+	var character_option := OptionButton.new()
+	character_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	character_option.add_theme_font_override("font", pixel_font)
+	character_option.add_theme_font_size_override("font_size", 8)
+	var characters := [
+		["wayfarer", "WAYFARER"],
+		["scout", "SCOUT"],
+		["forager", "FORAGER"],
+		["guardian", "GUARDIAN"],
+	]
+	var selected_character := 0
+	for i in characters.size():
+		character_option.add_item(str(characters[i][1]))
+		character_option.set_item_metadata(i, str(characters[i][0]))
+		if str(characters[i][0]) == current_character: selected_character = i
+	character_option.select(selected_character)
+	var character_descriptions := {
+		"wayfarer": "BALANCED START: 10 HEALTH, NO SPECIALIST BONUS.",
+		"scout": "8 HEALTH, BUT 16% MORE MOVE SPEED AND A LARGER PICKUP REACH.",
+		"forager": "9 HEALTH AND STARTER STONE AXE/PICKAXE; EARLY GATHERING, LESS DURABILITY.",
+		"guardian": "12 HEALTH, BUT 10% LESS MOVE SPEED.",
+	}
+	character_detail.text = str(character_descriptions[str(characters[selected_character][0])])
+	character_option.item_selected.connect(func(index: int):
+		character_detail.text = str(character_descriptions[str(character_option.get_item_metadata(index))])
+	)
+	character_row.add_child(character_option)
+	col.add_child(character_row)
+	col.add_child(character_detail)
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 14)
+	var back_btn := _make_pixel_button("BACK", UI_SURFACE, UI_MUTED, 9, Vector2(0, 36))
+	back_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back_btn.pressed.connect(close_world_setup)
+	actions.add_child(back_btn)
+	var start_btn := _make_pixel_button("CONTINUE", Color("315740"), UI_MINT, 10, Vector2(0, 36))
+	start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_btn.pressed.connect(func():
+		var mode := str(mode_option.get_item_metadata(mode_option.selected))
+		var character_id := str(character_option.get_item_metadata(character_option.selected))
+		close_world_setup()
+		world_setup_selected.emit(mode, character_id)
+	)
+	actions.add_child(start_btn)
+	col.add_child(actions)
+	world_setup_overlay.add_child(world_setup_panel)
+	add_child(world_setup_overlay)
+	_update_hud_button_visibility()
+
+func close_world_setup() -> void:
+	world_setup_open = false
+	if is_instance_valid(world_setup_overlay): world_setup_overlay.queue_free()
+	elif is_instance_valid(world_setup_panel): world_setup_panel.queue_free()
+	world_setup_panel = null
+	world_setup_overlay = null
+	_update_hud_button_visibility()
 
 func show_pause_menu() -> void:
 	close_pause_menu()
@@ -666,7 +794,11 @@ func show_pause_menu() -> void:
 	col.add_theme_constant_override("separation", 12)
 	pause_panel.add_child(col)
 	col.add_child(_make_label("PAUSED", 16, Color("ffe6a1")))
-	col.add_child(_make_label("DAY %d  |  LEVEL %d  |  KILLS %d" % [int(world_info.get("day", 1)), level, kills], 8, Color("c4b8dc")))
+	col.add_child(_make_label("DAY %d  |  LEVEL %d  |  KILLS %d\n%s / %s" % [
+		int(world_info.get("day", 1)), level, kills,
+		str(world_info.get("world_mode", "standard")).to_upper(),
+		str(world_info.get("character_id", "wayfarer")).to_upper(),
+	], 8, Color("c4b8dc")))
 	var resume_btn := _make_pixel_button("RESUME  [ESC]", Color("315740"), Color("8be9ad"), 12, Vector2(0, 40))
 	resume_btn.pressed.connect(func(): resume_requested.emit())
 	col.add_child(resume_btn)
@@ -1124,11 +1256,12 @@ func _draw() -> void:
 	_pixel_frame(stamina_box.grow(2), Color("514670"))
 	_draw_box_text("DASH",Rect2(20, 41, 48, 20),9,stamina_color)
 	_draw_box_text("%d%%" % roundi(stamina / maxf(max_stamina,1.0) * 100.0),Rect2(208, 41, 52, 20),9,stamina_color)
-	_draw_pixel_panel(Rect2(12, 72, 280, 54), UI_PANEL, UI_FRAME)
-	draw_rect(Rect2(13, 82, 3, 34), UI_GOLD)
-	_draw_box_text("%d/%d %s" % [weapon_number, weapon_total, weapon_name], Rect2(20, 76, 264, 20), 9, UI_TEXT)
+	_draw_pixel_panel(Rect2(12, 72, 320, 56), UI_PANEL, UI_FRAME)
+	draw_rect(Rect2(13, 82, 3, 36), UI_GOLD)
+	_draw_weapon_icon(Rect2(22, 84, 34, 30), weapon_name)
+	_draw_box_text("%d/%d %s" % [weapon_number, weapon_total, weapon_name], Rect2(62, 76, 258, 20), 9, UI_TEXT)
 	var ammo_label := "CLICK TO PUNCH [Q]" if ammo_text.begins_with("BARE HANDS") else ammo_text.replace("  R RELOAD", " [R]") + " Q NEXT"
-	_draw_box_text(ammo_label, Rect2(20, 100, 264, 20), 9, UI_GOLD)
+	_draw_box_text(ammo_label, Rect2(62, 100, 258, 20), 9, UI_GOLD)
 	_draw_world_panel()
 	var bar := Rect2(344, 14, 272, 11)
 	draw_rect(bar, UI_SURFACE_ALT)
@@ -1176,6 +1309,64 @@ func _draw_pixel_panel(rect: Rect2, fill: Color, frame: Color) -> void:
 	draw_rect(Rect2(rect.position + Vector2(4, 4), Vector2(maxf(0.0, rect.size.x - 8), 1)), Color("ffffff", 0.08 * fill.a))
 	_pixel_frame(rect, frame)
 
+
+func _draw_weapon_icon(rect: Rect2, name: String) -> void:
+	draw_rect(rect, UI_SURFACE_ALT)
+	_pixel_frame(rect, UI_FRAME)
+	var c := rect.get_center() + Vector2(0, 2)
+	var n := name.to_upper()
+	var outline := Color("2a2438")
+	if n.find("FIST") != -1 or n.find("BARE") != -1:
+		draw_rect(Rect2(c + Vector2(-7, -4), Vector2(12, 8)), outline)
+		draw_rect(Rect2(c + Vector2(-6, -3), Vector2(10, 6)), Color("f1c39f"))
+		draw_rect(Rect2(c + Vector2(-4, -2), Vector2(3, 4)), Color("ffd9c2"))
+	elif n.find("SWORD") != -1 or n.find("CLEAVER") != -1:
+		draw_rect(Rect2(c + Vector2(-2, -10), Vector2(4, 16)), outline)
+		draw_rect(Rect2(c + Vector2(-1, -9), Vector2(2, 14)), Color("c8d4de"))
+		draw_rect(Rect2(c + Vector2(-5, 4), Vector2(10, 3)), Color("d8b46a"))
+		draw_rect(Rect2(c + Vector2(-2, 6), Vector2(4, 5)), Color("8a5a3a"))
+	elif n.find("ROCKET") != -1 or n.find("ANGER") != -1:
+		draw_rect(Rect2(c + Vector2(-10, -4), Vector2(20, 8)), outline)
+		draw_rect(Rect2(c + Vector2(-9, -3), Vector2(18, 6)), Color("bd654c"))
+		draw_rect(Rect2(c + Vector2(8, -2), Vector2(4, 4)), Color("f2bb6d"))
+	elif n.find("SHOTGUN") != -1 or n.find("DOOR") != -1:
+		draw_rect(Rect2(c + Vector2(-10, -3), Vector2(20, 5)), outline)
+		draw_rect(Rect2(c + Vector2(-9, -2), Vector2(18, 3)), Color("8a97a6"))
+		draw_rect(Rect2(c + Vector2(-9, 0), Vector2(7, 5)), Color("8a5a3a"))
+	elif n.find("SNIPER") != -1 or n.find("LONG") != -1:
+		draw_rect(Rect2(c + Vector2(-12, -2), Vector2(24, 4)), outline)
+		draw_rect(Rect2(c + Vector2(-11, -1), Vector2(22, 2)), Color("b8c4cf"))
+		draw_rect(Rect2(c + Vector2(-4, -6), Vector2(5, 3)), Color("8a7aa0"))
+	elif n.find("LASER") != -1:
+		draw_rect(Rect2(c + Vector2(-10, -3), Vector2(20, 6)), outline)
+		draw_rect(Rect2(c + Vector2(-9, -2), Vector2(18, 4)), Color("7a5d95"))
+		draw_rect(Rect2(c + Vector2(-4, -1), Vector2(12, 2)), Color("ff9fee"))
+	elif n.find("ZAPPER") != -1 or n.find("BUG") != -1:
+		draw_rect(Rect2(c + Vector2(-10, -4), Vector2(20, 7)), outline)
+		draw_rect(Rect2(c + Vector2(-9, -3), Vector2(18, 5)), Color("2e6488"))
+		draw_rect(Rect2(c + Vector2(6, -2), Vector2(4, 3)), Color("8df4ff"))
+	elif n.find("FLAM") != -1 or n.find("SPICY") != -1:
+		draw_rect(Rect2(c + Vector2(-10, -4), Vector2(18, 7)), outline)
+		draw_rect(Rect2(c + Vector2(-9, -3), Vector2(16, 5)), Color("69737f"))
+		draw_rect(Rect2(c + Vector2(7, -2), Vector2(6, 3)), Color("ff9a4a"))
+	elif n.find("WAND") != -1 or n.find("MOON") != -1:
+		draw_rect(Rect2(c + Vector2(-10, -1), Vector2(18, 3)), outline)
+		draw_rect(Rect2(c + Vector2(-9, 0), Vector2(16, 1)), Color("d3b0e8"))
+		draw_rect(Rect2(c + Vector2(7, -4), Vector2(5, 5)), Color("c9d4ff"))
+	elif n.find("BOOMERANG") != -1 or n.find("RETURN") != -1:
+		draw_rect(Rect2(c + Vector2(-8, -2), Vector2(16, 4)), outline)
+		draw_rect(Rect2(c + Vector2(-7, -1), Vector2(14, 2)), Color("8da5ed"))
+		draw_rect(Rect2(c + Vector2(-9, -5), Vector2(4, 4)), Color("8da5ed"))
+		draw_rect(Rect2(c + Vector2(5, 1), Vector2(4, 4)), Color("8da5ed"))
+	elif n.find("CROSSBOW") != -1 or n.find("BOLT") != -1:
+		draw_rect(Rect2(c + Vector2(-10, -2), Vector2(20, 4)), outline)
+		draw_rect(Rect2(c + Vector2(-9, -1), Vector2(18, 2)), Color("8a5a3a"))
+		draw_line(c + Vector2(2, -8), c + Vector2(10, 0), Color("d7dde3"), 2.0)
+		draw_line(c + Vector2(2, 8), c + Vector2(10, 0), Color("d7dde3"), 2.0)
+	else:
+		draw_rect(Rect2(c + Vector2(-10, -3), Vector2(20, 6)), outline)
+		draw_rect(Rect2(c + Vector2(-9, -2), Vector2(18, 4)), Color("9aa7b5"))
+		draw_rect(Rect2(c + Vector2(-9, 0), Vector2(7, 4)), Color("8a5a3a"))
 func _crosshair_over_ui(mouse: Vector2) -> bool:
 	var cursor_bounds := Rect2(mouse - Vector2(10, 10), Vector2(20, 20))
 	for button in [hud_pause_btn, hud_keys_btn]:
@@ -1185,9 +1376,9 @@ func _crosshair_over_ui(mouse: Vector2) -> bool:
 	var show_warning := countdown >= 0 and not bool(world_info.get("in_home", false))
 	var rects: Array[Rect2] = [
 		Rect2(12, 12, 260, 56),
-		Rect2(12, 72, 280, 54),
+		Rect2(12, 72, 320, 56),
 		Rect2(344, 14, 272, 30),
-		Rect2(720, 12, 228, 96 if show_warning else 68),
+		Rect2(702, 14, 246, 130 if show_warning else 100),
 	]
 	var buffs: Dictionary = world_info.get("buffs", {})
 	for i in buffs.size():
@@ -1525,9 +1716,9 @@ func _draw_status_extras() -> void:
 func _draw_journal() -> void:
 	var panel := Rect2(106, 32, 748, 476)
 	_draw_pixel_panel(panel, UI_PANEL, UI_GOLD)
-	var titles := ["", "JOURNAL - QUESTS", "JOURNAL - ACHIEVEMENTS", "JOURNAL - STATS & FRIENDS"]
+	var titles := ["", "JOURNAL - QUESTS", "JOURNAL - ACHIEVEMENTS", "JOURNAL - STATS & FRIENDS", "FIELD GUIDE & WORLD TRIALS"]
 	_draw_fit(titles[journal_page], Vector2(130, 68), 420, 13, Color("ffe6a1"))
-	_draw_fit("J NEXT  %d/3" % journal_page, Vector2(600, 68), 226, 12, Color("c4b8dc"), HORIZONTAL_ALIGNMENT_RIGHT)
+	_draw_fit("J NEXT  %d/4" % journal_page, Vector2(600, 68), 226, 12, Color("c4b8dc"), HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_rect(Rect2(130, 77, 700, 1), UI_FRAME)
 	var y := 96.0
 	match journal_page:
@@ -1574,6 +1765,67 @@ func _draw_journal() -> void:
 				_draw_fit(str(friend.name), Vector2(600, y + 34 + i * 44), 230, 12, Color("f3edff"))
 				for h in 10:
 					draw_rect(Rect2(600 + h * 14, y + 42 + i * 44, 10, 9), Color("ff577d") if h < int(friend.hearts) else Color("39354f"))
+		4:
+			_draw_field_guide()
+
+func _draw_field_guide() -> void:
+	var collections: Dictionary = journal_data.get("collections", {})
+	var fish: Array = journal_data.get("fish", [])
+	var landmarks: Array = journal_data.get("landmarks", [])
+	var bosses: Array = journal_data.get("bosses", [])
+	var weapons: Array = journal_data.get("weapons", [])
+	var trials: Array = journal_data.get("trials", [])
+	var fish_box := Rect2(130, 94, 342, 144)
+	var boss_box := Rect2(484, 94, 342, 144)
+	var landmark_box := Rect2(130, 248, 342, 136)
+	var weapon_box := Rect2(484, 248, 342, 136)
+	var trial_box := Rect2(130, 394, 696, 98)
+	var boxes := [
+		[fish_box, "FISH - %d/%d" % [int(collections.get("fish_found", 0)), int(collections.get("fish_total", 0))]],
+		[boss_box, "BOSS RECORDS"],
+		[landmark_box, "LANDMARKS - %d/%d" % [int(collections.get("landmarks_found", 0)), int(collections.get("landmarks_total", 0))]],
+		[weapon_box, "ARMORY - %d/%d" % [int(collections.get("weapons_found", 0)), int(collections.get("weapons_total", 0))]],
+		[trial_box, "OPTIONAL WORLD TRIALS"],
+	]
+	for pair in boxes:
+		var box: Rect2 = pair[0]
+		draw_rect(box, UI_SURFACE_ALT)
+		_pixel_frame(box, UI_FRAME)
+		_draw_fit(str(pair[1]), box.position + Vector2(10, 16), box.size.x - 20, 10, Color("ffe6a1"))
+	for i in mini(fish.size(), 4):
+		var fish_entry: Dictionary = fish[i]
+		_draw_fit(("%s " % ("*" if fish_entry.found else "-")) + str(fish_entry.name), fish_box.position + Vector2(12, 38 + i * 21), 314, 9, Color("9ee2a2") if fish_entry.found else UI_MUTED)
+	for i in mini(bosses.size(), 6):
+		var boss_entry: Dictionary = bosses[i]
+		_draw_fit(("%s " % ("*" if boss_entry.defeated else "-")) + str(boss_entry.name), boss_box.position + Vector2(12, 35 + i * 16), 314, 8, Color("ff9f91") if boss_entry.defeated else UI_MUTED)
+	var landmark_row := 0
+	for entry_value in landmarks:
+		var landmark: Dictionary = entry_value
+		if not bool(landmark.found): continue
+		if landmark_row >= 5: break
+		_draw_fit("* " + str(landmark.name), landmark_box.position + Vector2(12, 37 + landmark_row * 17), 314, 8, Color("9ee2a2"))
+		landmark_row += 1
+	if landmark_row == 0:
+		_draw_fit("NO LANDMARKS RECORDED", landmark_box.position + Vector2(12, 44), 314, 8, UI_MUTED)
+	if landmark_row < int(collections.get("landmarks_found", 0)):
+		_draw_fit("+%d MORE IN YOUR ATLAS" % (int(collections.landmarks_found) - landmark_row), landmark_box.position + Vector2(12, 37 + landmark_row * 17), 314, 8, UI_MUTED)
+	var weapon_row := 0
+	for entry_value in weapons:
+		var weapon_entry: Dictionary = entry_value
+		if not bool(weapon_entry.unlocked): continue
+		if weapon_row >= 5: break
+		_draw_fit("* " + str(weapon_entry.name), weapon_box.position + Vector2(12, 37 + weapon_row * 17), 314, 8, Color("d4c3ff"))
+		weapon_row += 1
+	if weapon_row == 0:
+		_draw_fit("FIND BLUEPRINTS AND CRAFT WEAPONS", weapon_box.position + Vector2(12, 45), 314, 8, UI_MUTED)
+	if weapon_row < int(collections.get("weapons_found", 0)):
+		_draw_fit("+%d MORE IN YOUR ARMORY" % (int(collections.weapons_found) - weapon_row), weapon_box.position + Vector2(12, 37 + weapon_row * 17), 314, 8, UI_MUTED)
+	for i in mini(trials.size(), 3):
+		var trial: Dictionary = trials[i]
+		var col_x := trial_box.position.x + 12 + i * 228
+		_draw_fit(("* " if trial.done else "") + str(trial.title), Vector2(col_x, 426), 214, 9, Color("9ee2a2") if trial.done else Color("fff0c0"))
+		_draw_fit(str(trial.description), Vector2(col_x, 444), 214, 8, UI_MUTED)
+		_draw_fit("COMPLETE" if trial.done else "%d/%d" % [int(trial.progress), int(trial.goal)], Vector2(col_x, 463), 214, 9, Color("9ee2a2") if trial.done else Color("c4b8dc"))
 
 func _world_to_map(point: Vector2) -> Vector2:
 	return Vector2(318.0+point.x/WORLD_SIZE.x*324.0,128.0+point.y/WORLD_SIZE.y*264.0)

@@ -42,6 +42,10 @@ const POIS := [
 	{"id": "ruins_altar", "name": "HOLLOW ALTAR", "at": Vector2(2400, 1720), "radius": 120.0, "kind": "altar"},
 	{"id": "moonwell", "name": "MOONWELL", "at": Vector2(2730, 1700), "radius": 100.0, "kind": "rare"},
 	{"id": "mirror_lake", "name": "MIRROR LAKE", "at": Vector2(560, 1180), "radius": 190.0, "kind": "lake"},
+	{"id": "forgotten_observatory", "name": "FORGOTTEN OBSERVATORY", "at": Vector2(2160, 420), "radius": 95.0, "kind": "secret"},
+	{"id": "sunken_vault", "name": "SUNKEN VAULT", "at": Vector2(2520, 2100), "radius": 100.0, "kind": "secret"},
+	{"id": "witch_garden", "name": "WITCH'S GARDEN", "at": Vector2(390, 520), "radius": 85.0, "kind": "secret"},
+	{"id": "ranger_camp", "name": "LOST RANGER CAMP", "at": Vector2(3260, 1360), "radius": 90.0, "kind": "secret"},
 ]
 
 static func river_y(x: float) -> float:

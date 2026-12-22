@@ -4,7 +4,7 @@ signal died(xp_reward: int, world_position: Vector2)
 
 const ProjectileScript := preload("res://scripts/projectile.gd")
 const EnemyCatalog := preload("res://scripts/enemy_catalog.gd")
-const MAX_TYPES := ["melee", "ranged", "fast", "heavy", "explosive", "flying", "summoner", "slime", "slimelet", "bat", "golem", "skeleton", "lurker", "wraith", "hound", "rootmaw", "crag_golem", "bog_mother"]
+const MAX_TYPES := ["melee", "ranged", "fast", "heavy", "explosive", "flying", "summoner", "slime", "slimelet", "bat", "golem", "skeleton", "lurker", "wraith", "hound", "warden", "stalker", "ember", "rootmaw", "crag_golem", "bog_mother"]
 const RANGED_TYPES := ["ranged", "summoner", "golem", "skeleton"]
 const FLYING_TYPES := ["flying", "bat", "wraith"]
 const MINIBOSSES := ["rootmaw", "crag_golem", "bog_mother"]
@@ -115,6 +115,16 @@ func _physics_process(delta: float) -> void:
 		elif enemy_type == "hound" and lunge_timer <= 0.0 and special_timer <= 0.0 and distance < 170.0:
 			special_timer = 2.4
 			lunge_timer = 0.32
+		elif enemy_type == "stalker" and lunge_timer <= 0.0 and distance > 170.0 and distance < 360.0:
+			special_timer = maxf(special_timer, 0.0)
+			if special_timer <= 0.0:
+				special_timer = 4.0
+				global_position = player.global_position - offset.normalized() * 48.0
+				if game.has_method("spawn_burst"): game.call("spawn_burst", global_position, Color("8b6fa6"), 7)
+		elif enemy_type == "ember" and attack_timer <= 0.0 and distance < attack_range:
+			attack_timer = attack_cooldown
+			_shoot(offset.normalized(), 220.0, Color("ff9a55"), 6.0)
+			if game.has_method("spawn_burst"): game.call("spawn_burst", global_position, Color("ff9a55"), 4)
 		if lunge_timer > 0.0: target_velocity *= 2.2
 	velocity = target_velocity + knockback_velocity
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, 680.0 * delta)
@@ -186,6 +196,12 @@ func apply_slow(seconds: float) -> void:
 func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 	if death_started: return
 	GameAudio.play_sfx(&"enemy_hit")
+	if enemy_type != "warden":
+		for candidate in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(candidate) and candidate.enemy_type == "warden" and candidate != self:
+				if candidate.global_position.distance_to(global_position) < 110.0:
+					amount = maxi(1, amount - 1)
+					break
 	health -= amount
 	flash_timer = 0.12
 	revealed = true
@@ -216,9 +232,25 @@ func _die() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	died.emit(xp_reward(), global_position)
+	var game := get_tree().current_scene
+	if game.has_method("spawn_burst"): game.call("spawn_burst", global_position, body_death_color(), 10)
+	var effects := game.get_node_or_null("Effects") if is_instance_valid(game) else null
+	if is_instance_valid(effects): effects.call("spawn_ring", global_position, body_death_color(), 30.0, 0.24)
 	var tween := create_tween()
 	tween.tween_property(self, "scale", Vector2(1.4, 0.1), 0.13)
 	tween.tween_callback(queue_free)
+
+func body_death_color() -> Color:
+	match enemy_type:
+		"ranged": return Color("e45aa7")
+		"fast": return Color("54cfb0")
+		"heavy": return Color("7347ad")
+		"explosive": return Color("ff8a59")
+		"skeleton": return Color("f2ead8")
+		"wraith": return Color("b9a8ff")
+		"golem", "crag_golem": return Color("a08d78")
+		"slime", "slimelet": return Color("7fd36b")
+		_: return Color("9b6bd6")
 
 func _draw() -> void:
 	var size := 12.0
@@ -241,6 +273,9 @@ func _draw() -> void:
 		"rootmaw": body_color = Color("5a7a3a"); size = 12.0
 		"crag_golem": body_color = Color("7b6c5d"); size = 12.0
 		"bog_mother": body_color = Color("5f4a7a"); size = 12.0
+		"warden": body_color = Color("8db3a2"); size = 15.0
+		"stalker": body_color = Color("76618e"); size = 10.0
+		"ember": body_color = Color("db7443"); size = 11.0
 	size *= size_scale
 	if flash_timer > 0.0: body_color = Color("fff0ca")
 	var alpha := 1.0

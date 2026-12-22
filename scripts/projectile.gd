@@ -38,6 +38,8 @@ func _ready() -> void:
 	# Player shots hit enemies + world; enemy shots hit player + world.
 	collision_mask = 5 if owner_team == &"enemy" else 6
 	origin = global_position
+	if not is_instance_valid(player_ref):
+		player_ref = get_tree().get_first_node_in_group("player") as Node2D
 	pierces_left = 5 if pattern in [&"laser", &"pierce"] else (3 if pattern == &"flame" else 0)
 	if pattern == &"flame": lifetime = 0.34
 	if pattern == &"homing": lifetime = 2.2
@@ -53,6 +55,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	lifetime -= delta
 	orbit_time += delta
+	if is_instance_valid(player_ref):
+		monitoring = global_position.distance_to(player_ref.global_position) < 1500.0
 	if pattern == &"boomerang" and is_instance_valid(player_ref) and orbit_time > 0.32:
 		var home := player_ref.global_position - global_position
 		if home.length() < 16.0:

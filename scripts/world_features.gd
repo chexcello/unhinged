@@ -8,6 +8,8 @@ const PixelTexture := preload("res://scripts/pixel_texture.gd")
 var body: StaticBody2D
 var time := 0.0
 var ruin_walls: Array[Rect2] = []
+var season_index := 0
+var weather := "clear"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -37,7 +39,26 @@ func _ready() -> void:
 	_box(Vector2(120, 70), Biomes.poi_world("abandoned_cabin") + Vector2(0, -15))
 	_box(Vector2(60, 50), Biomes.poi_world("watchtower") + Vector2(0, -10))
 	_box(Vector2(110, 40), Biomes.poi_world("old_mine") + Vector2(0, -40))
+	_add_secret_mechanisms()
 	queue_redraw()
+
+func _add_secret_mechanisms() -> void:
+	var secrets := {
+		"forgotten_observatory": Biomes.poi_world("forgotten_observatory"),
+		"sunken_vault": Biomes.poi_world("sunken_vault"),
+		"witch_garden": Biomes.poi_world("witch_garden"),
+		"ranger_camp": Biomes.poi_world("ranger_camp"),
+	}
+	for id in secrets.keys():
+		var station := Area2D.new()
+		station.position = secrets[id]
+		station.set_meta("kind", &"secret_mechanism")
+		station.set_meta("secret_id", id)
+		station.set_meta("title", id.replace("_", " ").to_upper())
+		station.add_to_group("stations")
+		station.collision_layer = 0
+		station.collision_mask = 0
+		add_child(station)
 
 func _box(size: Vector2, at: Vector2) -> void:
 	var shape_node := CollisionShape2D.new()
@@ -53,6 +74,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	_draw_cave()
+	_draw_ambient_foliage()
 	for rect in ruin_walls: _draw_ruin_wall(rect)
 	_draw_cabin(Biomes.poi_world("abandoned_cabin"))
 	_draw_tower(Biomes.poi_world("watchtower"))
@@ -60,6 +82,59 @@ func _draw() -> void:
 	_draw_altar(Biomes.poi_world("ruins_altar"))
 	_draw_moonwell(Biomes.poi_world("moonwell"))
 	for id in ["rootmaw_lair", "crag_lair", "bog_lair"]: _draw_lair(Biomes.poi_world(id), id)
+	_draw_secret_sites()
+
+func set_atmosphere(season: int, weather_name: String) -> void:
+	season_index = clampi(season, 0, 3)
+	weather = weather_name
+	queue_redraw()
+
+func _draw_secret_sites() -> void:
+	var observatory := Biomes.poi_world("forgotten_observatory")
+	draw_rect(Rect2(observatory + Vector2(-48,-38),Vector2(96,76)),Color("29283d"))
+	draw_rect(Rect2(observatory + Vector2(-42,-32),Vector2(84,64)),Color("4b4b61"))
+	draw_rect(Rect2(observatory + Vector2(-34,-24),Vector2(68,48)),Color("77778c"))
+	for i in 5:
+		var angle := TAU * float(i) / 5.0
+		draw_rect(Rect2(observatory + Vector2(cos(angle)*28.0,sin(angle)*18.0)-Vector2(3,3),Vector2(6,6)),Color("8df4ff",0.8))
+	draw_rect(Rect2(observatory + Vector2(-6,-6),Vector2(12,12)),Color("ffe27a"))
+
+	var vault := Biomes.poi_world("sunken_vault")
+	draw_rect(Rect2(vault + Vector2(-52,-34),Vector2(104,68)),Color("29283d"))
+	draw_rect(Rect2(vault + Vector2(-46,-28),Vector2(92,56)),Color("5f5e56"))
+	draw_rect(Rect2(vault + Vector2(-30,-18),Vector2(60,36)),Color("353441"))
+	draw_rect(Rect2(vault + Vector2(-10,-10),Vector2(20,20)),Color("e7cf7a"))
+	draw_rect(Rect2(vault + Vector2(-4,-4),Vector2(8,8)),Color("2b2033"))
+
+	var garden := Biomes.poi_world("witch_garden")
+	draw_rect(Rect2(garden + Vector2(-44,-36),Vector2(88,72)),Color("352f3f"))
+	PixelTexture.scatter(self,Rect2(garden + Vector2(-38,-30),Vector2(76,60)),9931,18,Color("b06bd8",0.38),Color("4f3a55",0.42))
+	for i in 8:
+		var p := garden + Vector2(cos(TAU*float(i)/8.0)*30.0,sin(TAU*float(i)/8.0)*22.0)
+		draw_rect(Rect2(p + Vector2(-3,-6),Vector2(6,12)),Color("d37bff"))
+		draw_rect(Rect2(p + Vector2(-5,-9),Vector2(10,5)),Color("7ef0d2"))
+
+	var camp := Biomes.poi_world("ranger_camp")
+	draw_rect(Rect2(camp + Vector2(-52,-38),Vector2(104,76)),Color("2b2935"))
+	draw_colored_polygon(PackedVector2Array([camp+Vector2(-44,-26),camp+Vector2(0,-58),camp+Vector2(44,-26),camp+Vector2(28,24),camp+Vector2(-28,24)]),Color("6f7d55"))
+	draw_rect(Rect2(camp + Vector2(-12,-12),Vector2(24,36)),Color("3a302f"))
+	draw_rect(Rect2(camp + Vector2(-4,-4),Vector2(8,8)),Color("ffb45d"))
+
+func _draw_ambient_foliage() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1904 + season_index * 101
+	for i in 72:
+		var p := Vector2(rng.randf_range(120.0, 3976.0), rng.randf_range(100.0, 2972.0))
+		if p.distance_to(Biomes.poi_world("village")) < 260.0: continue
+		var biome := Biomes.biome_at(p)
+		if biome not in ["forest", "grassland", "ruins", "gloomfen"]: continue
+		var sway := sin(time * (1.2 + float(i % 5) * 0.08) + float(i)) * (1.5 if weather == "clear" else 3.0)
+		var palette := [Color("78b85a"), Color("6da95a"), Color("e0b45c"), Color("a9c0cf")]
+		var grass: Color = palette[season_index]
+		if biome == "gloomfen": grass = grass.darkened(0.35)
+		draw_rect(Rect2(p + Vector2(sway - 1.0, -5.0), Vector2(2.0, 7.0)), grass.darkened(0.2))
+		draw_rect(Rect2(p + Vector2(sway + 2.0, -8.0), Vector2(2.0, 10.0)), grass)
+		draw_rect(Rect2(p + Vector2(sway + 5.0, -4.0), Vector2(2.0, 6.0)), grass.darkened(0.1))
 
 func _draw_cave() -> void:
 	var r := Rect2(Biomes.CAVE_RECT.position * Biomes.WORLD_SCALE, Biomes.CAVE_RECT.size * Biomes.WORLD_SCALE)

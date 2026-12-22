@@ -32,6 +32,8 @@ func _physics_process(delta: float) -> void:
 		collected.emit(value)
 		var game := get_tree().current_scene
 		if game.has_method("spawn_burst"): game.call("spawn_burst", global_position, Color("7cf4cf"), 5)
+		var effects := game.get_node_or_null("Effects") if is_instance_valid(game) else null
+		if is_instance_valid(effects): effects.call("spawn_ring", global_position, Color("7cf4cf"), 18.0, 0.18)
 		queue_free()
 	elif life <= 0.0:
 		queue_free()

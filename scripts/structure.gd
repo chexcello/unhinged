@@ -25,6 +25,8 @@ const SPECS := {
 	"statue": {"size": Vector2i(2, 2), "layer": "solid", "collide": true, "light": 120.0},
 	"sprinkler": {"size": Vector2i(1, 1), "layer": "solid", "collide": false},
 	"scarecrow": {"size": Vector2i(1, 1), "layer": "solid", "collide": false},
+	"animal_pen": {"size": Vector2i(3, 3), "layer": "floor", "collide": false, "rotates": true},
+	"apiary": {"size": Vector2i(2, 1), "layer": "solid", "collide": true, "light": 70.0},
 }
 
 var kind := "wood_wall"
@@ -273,6 +275,23 @@ func _draw() -> void:
 			draw_rect(Rect2(-10, -30, 20, 5), Color("7a5236"))
 			draw_rect(Rect2(-4, -22, 2, 2), Color("29283d"))
 			draw_rect(Rect2(2, -22, 2, 2), Color("29283d"))
+		"animal_pen":
+			draw_rect(Rect2(-half + Vector2(0,0),s),Color("6a4430",0.55))
+			for x in range(int(-half.x),int(half.x),16):
+				draw_rect(Rect2(x,-half.y,5,s.y),Color("c49a64"))
+				draw_rect(Rect2(x+1,-half.y+4,3,s.y-8),Color("8a6444"))
+			for y in range(int(-half.y),int(half.y),16):
+				draw_rect(Rect2(-half.x,y,s.x,5),Color("b98a5a"))
+			draw_rect(Rect2(-10,-10,20,18),Color("8a6444"))
+			draw_rect(Rect2(-7,-7,14,12),Color("d39a55"))
+		"apiary":
+			draw_rect(Rect2(-30,-12,60,28),Color("4a3540"))
+			draw_rect(Rect2(-26,-10,52,22),Color("c9a05a"))
+			for y in [-6,2,10]:
+				draw_rect(Rect2(-24,y,48,4),Color("f4d35e"))
+			draw_rect(Rect2(-5,-5,10,8),Color("7a5236"))
+			var buzz := sin(anim*5.0)*3.0
+			draw_rect(Rect2(18+buzz,-18,4,4),Color("ffd46f"))
 
 func _texture_seed(salt: int) -> int:
 	return abs(cell.x * 374761393 + cell.y * 668265263 + hash(kind) + salt)

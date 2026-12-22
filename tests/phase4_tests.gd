@@ -27,9 +27,9 @@ func _run() -> void:
 	for weather in ["clear", "rain", "snow", "indoor"]:
 		audio.call("set_ambience", weather, true)
 		check(audio.get("ambience_cache").has("%s_night" % weather), "%s nighttime ambience is generated and cached" % weather)
-	for sound in ["ui", "hit", "death", "enemy_hit", "boss_hit", "boss", "dash", "shot", "shotgun", "flame", "zap", "boom", "reload", "collect", "build", "craft", "water", "fish", "plant", "chop", "mine", "gather"]:
+	for sound in ["ui", "hit", "death", "enemy_hit", "boss_hit", "boss", "dash", "level_up", "upgrade", "shot", "shotgun", "flame", "zap", "boom", "reload", "collect", "build", "craft", "water", "fish", "plant", "chop", "mine", "gather"]:
 		audio.call("play_sfx", StringName(sound))
-	check(audio.get("sfx_cache").size() >= 22, "weapon, combat, gathering, crafting, farming, and UI SFX are generated")
+	check(audio.get("sfx_cache").size() >= 24, "weapon, combat, XP, gathering, crafting, farming, and UI SFX are generated")
 	var sfx_playing := false
 	for voice in audio.get("sfx_players"):
 		if voice.playing:
@@ -145,6 +145,12 @@ func _run() -> void:
 		effects.call("spawn_damage_number", Vector2.ZERO, i)
 	check(effects.get_child_count() == 80, "damage label nodes are capped during burst creation")
 	effects.queue_free()
+	var features := Node2D.new()
+	features.set_script(load("res://scripts/world_features.gd"))
+	root.add_child(features)
+	features.call("set_atmosphere", 3, "snow")
+	check(int(features.get("season_index")) == 3 and str(features.get("weather")) == "snow", "seasonal foliage and snow atmosphere state update together")
+	features.queue_free()
 	var projectile_script: Script = load("res://scripts/projectile.gd")
 	for i in 330:
 		var projectile := Area2D.new()

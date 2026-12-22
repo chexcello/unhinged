@@ -6,7 +6,7 @@ extends CharacterBody2D
 signal died(xp_reward: int, world_position: Vector2)
 
 const ProjectileScript := preload("res://scripts/projectile.gd")
-const NAMES := {"gobblegloom": "GOBBLEGLOOM", "hollow_king": "THE HOLLOW KING"}
+const NAMES := {"gobblegloom": "GOBBLEGLOOM", "hollow_king": "THE HOLLOW KING", "ashen_drake": "ASHEN DRAKE"}
 
 var boss_id := "gobblegloom"
 var health := 300
@@ -37,6 +37,9 @@ func configure(id: String, difficulty: int) -> void:
 	if boss_id == "gobblegloom":
 		max_health = int(320 * scale_hp)
 		move_speed = 50.0
+	elif boss_id == "ashen_drake":
+		max_health = int(460 * scale_hp)
+		move_speed = 70.0
 	else:
 		max_health = int(520 * scale_hp)
 		move_speed = 62.0
@@ -96,6 +99,7 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return
 	if boss_id == "gobblegloom": _gobble(delta, offset, distance, speed)
+	elif boss_id == "ashen_drake": _ashen(delta, offset, distance, speed)
 	else: _hollow(delta, offset, distance, speed)
 	velocity += knockback_velocity
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, 900.0 * delta)
@@ -104,6 +108,34 @@ func _physics_process(delta: float) -> void:
 		contact_timer = 0.9
 		player.call("take_damage", 2, offset.normalized() * 90.0)
 	queue_redraw()
+
+func _ashen(delta: float, offset: Vector2, distance: float, speed: float) -> void:
+	var dir := offset.normalized()
+	var orbit := dir.orthogonal() * sin(clock * 1.8) * speed
+	velocity = (dir * clampf((distance - 150.0) * 1.2, -speed, speed) + orbit).limit_length(speed * 1.6)
+	if attack_timer <= 0.0:
+		attack_timer = 1.6 if phase == 1 else 1.15
+		spiral_angle += 0.38
+		var shots := 7 if phase >= 2 else 5
+		for i in shots:
+			_shoot(dir.rotated(spiral_angle + TAU * float(i) / float(shots)), 250.0 if phase < 3 else 310.0, Color("ff9a55"), 5.0, 1)
+	if secondary_timer <= 0.0:
+		secondary_timer = 5.0
+		telegraph = 0.75
+		telegraph_kind = "drake_dive"
+	if telegraph > 0.0:
+		telegraph -= delta
+		velocity = Vector2.ZERO
+		if telegraph <= 0.0:
+			var dive_dir := (player.global_position - global_position).normalized()
+			charge_dir = dive_dir
+			charge_time = 0.55
+			charges_left = 1 if phase == 1 else 2
+	if charge_time > 0.0:
+		charge_time -= delta
+		velocity = charge_dir * 560.0
+		if charge_time <= 0.0:
+			_radial(10, 180.0, Color("ffb45d"), 6.0, clock)
 
 func _gobble(delta: float, offset: Vector2, distance: float, speed: float) -> void:
 	var dir := offset.normalized()
@@ -232,8 +264,22 @@ func _draw() -> void:
 				draw_arc(telegraph_at - global_position, 34.0, 0.0, TAU, 24, Color(1.0, 0.9, 0.4, 0.8), 3.0)
 			"charge":
 				draw_line(Vector2.ZERO, charge_dir * 260.0, Color(1.0, 0.3, 0.4, 0.7), 6.0)
+			"drake_dive":
+				draw_line(Vector2.ZERO, charge_dir * 300.0 if charge_dir.length_squared() > 0.01 else (player.global_position-global_position).normalized()*300.0, Color(1.0,0.45,0.2,0.85), 5.0)
 	var flash := flash_timer > 0.0
-	if boss_id == "gobblegloom":
+	if boss_id == "ashen_drake":
+		var wing := sin(clock * 4.0) * 8.0
+		var body := Color("fff0ca") if flash else Color("6e3f3f")
+		draw_rect(Rect2(-38,22,76,12),Color(0.1,0.08,0.15,0.5))
+		draw_colored_polygon(PackedVector2Array([Vector2(-22,-20),Vector2(-54,-28-wing),Vector2(-44,10),Vector2(-18,16)]),body.darkened(0.12))
+		draw_colored_polygon(PackedVector2Array([Vector2(22,-20),Vector2(54,-28+wing),Vector2(44,10),Vector2(18,16)]),body.darkened(0.12))
+		draw_rect(Rect2(-24,-28,48,50),body)
+		draw_rect(Rect2(-14,-38,28,18),body.lightened(0.12))
+		draw_rect(Rect2(-8,-30,5,5),Color("ffb45d"))
+		draw_rect(Rect2(3,-30,5,5),Color("ffb45d"))
+		draw_rect(Rect2(-10,-10,20,5),Color("2b2033"))
+		for i in 4: draw_rect(Rect2(-20+i*11,12,7,5),Color("ffd06b"))
+	elif boss_id == "gobblegloom":
 		var wob := sin(clock * 5.0) * 4.0
 		var body := Color("fff0ca") if flash else (Color("8a5bd6") if phase < 3 else Color("c2408f"))
 		draw_rect(Rect2(-48, 22, 96, 14), Color(0.1, 0.08, 0.15, 0.5))

@@ -3,6 +3,7 @@ extends Node
 ## friendship, quests, unlock flags and defeated bosses. Fully serialisable.
 
 signal achievement_unlocked(title: String, description: String)
+signal trial_completed(id: String, title: String, reward: Dictionary)
 
 const FOG_COLS := 64
 const FOG_ROWS := 48
@@ -37,6 +38,13 @@ const STAT_LABELS := [
 	["discoveries", "LANDMARKS FOUND"], ["quests_completed", "QUESTS DONE"], ["coins_earned", "COINS EARNED"],
 	["distance_walked", "DISTANCE WALKED (M)"], ["deaths", "KNOCKOUTS"],
 ]
+const FISH_IDS := ["fish", "trout", "cave_eel", "golden_koi"]
+const APEX_BOSSES := ["rootmaw", "crag_golem", "bog_mother", "gobblegloom", "hollow_king", "ashen_drake"]
+const LONG_TRIALS := [
+	{"id": "cartographer", "title": "CARTOGRAPHER", "description": "Discover 12 landmarks", "kind": "discoveries", "goal": 12, "reward": {"coins": 120, "crystals": 3}},
+	{"id": "angler", "title": "MASTER ANGLER", "description": "Find every fish species", "kind": "fish", "goal": 4, "reward": {"coins": 100, "moonstone": 2}},
+	{"id": "apex_hunter", "title": "APEX HUNTER", "description": "Defeat every named boss", "kind": "bosses", "goal": 6, "reward": {"coins": 250, "drake_scale": 2}},
+]
 
 var stats: Dictionary = {}
 var achievements: Dictionary = {}     # id -> day unlocked
@@ -53,6 +61,7 @@ var seen_items: Dictionary = {}
 var kills_by_type: Dictionary = {}
 var defeated: Dictionary = {}         # boss / mini-boss id -> day defeated
 var combos: Dictionary = {}
+var trials: Dictionary = {}           # trial id -> completion day
 
 func _init() -> void:
 	explored.resize(FOG_COLS * FOG_ROWS)
@@ -65,6 +74,7 @@ func add_stat(key: String, amount: int = 1) -> void:
 	if amount == 0: return
 	stats[key] = stat(key) + amount
 	_check_achievements(key)
+	check_trials()
 
 func set_stat_max(key: String, value: int) -> void:
 	if value > stat(key):
@@ -80,6 +90,8 @@ func _check_achievements(key: String) -> void:
 
 func mark_seen(item: String) -> void:
 	seen_items[item] = true
+	if item in FISH_IDS:
+		check_trials()
 
 func has_seen(item: String) -> bool:
 	return seen_items.has(item)
@@ -94,6 +106,29 @@ func record_kill(enemy_type: String, elite: bool) -> void:
 
 func kills_of(enemy_type: String) -> int:
 	return int(kills_by_type.get(enemy_type, 0))
+
+func trial_progress(trial: Dictionary) -> int:
+	match str(trial.get("kind", "")):
+		"discoveries":
+			return mini(stat("discoveries"), int(trial.get("goal", 0)))
+		"fish":
+			var fish_count := 0
+			for fish_id in FISH_IDS:
+				if seen_items.has(fish_id): fish_count += 1
+			return fish_count
+		"bosses":
+			var boss_count := 0
+			for boss_id in APEX_BOSSES:
+				if defeated.has(boss_id): boss_count += 1
+			return boss_count
+	return 0
+
+func check_trials() -> void:
+	for trial in LONG_TRIALS:
+		var id := str(trial.id)
+		if trials.has(id) or trial_progress(trial) < int(trial.goal): continue
+		trials[id] = stat("days_survived")
+		trial_completed.emit(id, str(trial.title), (trial.reward as Dictionary).duplicate(true))
 
 func explore(world_position: Vector2, world_size: Vector2) -> bool:
 	var col := clampi(int(world_position.x / world_size.x * FOG_COLS), 0, FOG_COLS - 1)
@@ -141,11 +176,11 @@ func to_dict() -> Dictionary:
 		"explored": Marshalls.raw_to_base64(explored), "friendship": friendship,
 		"talked_today": talked_today, "gifted_today": gifted_today, "quests_active": quests_active,
 		"quests_done": quests_done, "bounty": bounty, "flags": flags, "seen_items": seen_items,
-		"kills_by_type": kills_by_type, "defeated": defeated, "combos": combos,
+		"kills_by_type": kills_by_type, "defeated": defeated, "combos": combos, "trials": trials,
 	}
 
 func from_dict(data: Dictionary) -> void:
-	for key in ["stats", "achievements", "discovered", "friendship", "talked_today", "gifted_today", "quests_active", "bounty", "flags", "seen_items", "kills_by_type", "defeated", "combos"]:
+	for key in ["stats", "achievements", "discovered", "friendship", "talked_today", "gifted_today", "quests_active", "bounty", "flags", "seen_items", "kills_by_type", "defeated", "combos", "trials"]:
 		var value: Variant = data.get(key, {})
 		if value is Dictionary: set(key, (value as Dictionary).duplicate(true))
 	var done: Variant = data.get("quests_done", [])

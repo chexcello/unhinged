@@ -2,6 +2,20 @@ extends RefCounted
 ## Villager personalities, dialogue, shops, services and quest chains for Bramblewick.
 
 const NPCS := {
+	"mira": {
+		"name": "MIRA NIGHTSONG", "role": "RANGER", "personality": "WATCHFUL EXPLORER",
+		"shirt": Color("5f7d55"), "hair": Color("2f2a44"), "skin": Color("d79a7b"),
+		"house": Vector2(180,-160), "stall": Vector2(150,-70), "plaza": Vector2(100,-30),
+		"loves": "elderwood",
+		"greet_morning": ["THE EAST TRAIL HAS NEW FOOTPRINTS.", "DAWN FROM THE WATCHTOWER IS WORTH THE CLIMB."],
+		"greet_day": ["I CAN READ THE WILD'S MOOD FROM THE CLOUDS.", "BRAMBLEWICK GROWS STRONGER EVERY SEASON."],
+		"greet_evening": ["TRAVEL OFF THE ROADS AFTER DARK AND YOU WILL LEARN WHY I AM ALWAYS READY."],
+		"lines": ["SOME TRACKS END BEFORE THE GROUND SHOULD END. LOOK UP.", "THE OLD RANGER CAMP IS NOT ABANDONED. IT IS SLEEPING.", "A HEALTHY TRAIL HAS TWO SAFE EXITS.", "METEOR GARDENS GROW STRANGER THAN ANY FOREST.", "THE ASHEN DRAKE ROOSTS WHERE THE NORTH ROCKS TURN ORANGE."],
+		"shop": [{"item": "elderwood","price":18},{"item":"moonstone","price":80,"friend":6},{"item":"drake_scale","price":90,"friend":8}],
+		"buys": ["material","magic"],
+		"services": [{"id":"trail","name":"MARK SAFE TRAILS","price":35,"detail":"REVEAL FOUR NEARBY LANDMARKS"}],
+		"quests":["q_mira_1","q_mira_2"],
+	},
 	"bertha": {
 		"name": "OLD BERTHA", "role": "FARMER", "personality": "CHEERFUL GOSSIP",
 		"shirt": Color("d7a74f"), "hair": Color("e8e4dc"), "skin": Color("f1c39f"),
@@ -89,6 +103,8 @@ const NPCS := {
 }
 
 const QUESTS := {
+	"q_mira_1": {"giver":"mira","title":"THE OLD TRAIL","text":"FIND AND UNLOCK THE LOST RANGER CAMP.","type":"discover","target":"","count":1,"reward":{"coins":100,"items":{"elderwood":4},"friend":3}},
+	"q_mira_2": {"giver":"mira","title":"DRAKE IN THE NORTH","text":"THE ASHEN DRAKE HAS BEEN SEEN OVER THE MINES. HUNT IT.","type":"boss","target":"ashen_drake","count":1,"reward":{"coins":500,"items":{"drake_scale":1,"moon_alloy":2},"friend":4}},
 	"q_bertha_1": {"giver": "bertha", "title": "SEEDS OF HOPE", "text": "MY TURNIP BED FLOODED! COULD YOU GROW ME THREE TURNIPS?", "type": "deliver", "target": "turnip", "count": 3, "reward": {"coins": 30, "items": {"potato_seeds": 4}, "friend": 2}},
 	"q_bertha_2": {"giver": "bertha", "title": "STEW FOR THE SICK", "text": "OLD MAN HOBB IS POORLY. A VEGGIE STEW WOULD PERK HIM RIGHT UP.", "type": "deliver", "target": "veggie_stew", "count": 1, "reward": {"coins": 50, "items": {"tomato_seeds": 4, "corn_seeds": 3}, "friend": 2}},
 	"q_bertha_3": {"giver": "bertha", "title": "PRIZE PUMPKIN", "text": "THE AUTUMN FAIR NEEDS TWO PUMPKINS. MINE GOT EATEN BY A SLIME. ALL OF THEM.", "type": "deliver", "target": "pumpkin", "count": 2, "reward": {"coins": 120, "items": {"glow_seeds": 2}, "friend": 3}},

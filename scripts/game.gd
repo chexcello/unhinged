@@ -25,6 +25,7 @@ const FeaturesScript := preload("res://scripts/world_features.gd")
 const ServicesScript := preload("res://scripts/village_services.gd")
 const BossScript := preload("res://scripts/boss.gd")
 const WispScript := preload("res://scripts/wisp.gd")
+const WorldDepthScript := preload("res://scripts/world_depth.gd")
 
 const DAY_SECONDS := 240.0
 const NIGHT_SECONDS := 150.0
@@ -35,7 +36,14 @@ const CHEST_RESTOCK_DAWNS := 2
 const WORLD_SIZE := Vector2(4096, 3072)
 const WORLD_SCALE := Vector2(4096.0 / 2880.0, 3072.0 / 1920.0)
 const SAVE_PATH := "user://unhinged_progress.json"
-const SAVE_VERSION := 2
+const SAVE_VERSION := 5
+const WORLD_MODES := ["standard", "relaxed", "veteran"]
+const CHARACTER_PROFILES := {
+	"wayfarer": {"max_health": 10, "move_speed_bonus": 0.0, "pickup_radius_bonus": 0.0},
+	"scout": {"max_health": 8, "move_speed_bonus": 0.16, "pickup_radius_bonus": 24.0},
+	"forager": {"max_health": 9, "move_speed_bonus": 0.0, "pickup_radius_bonus": 0.0, "axe": 1, "pickaxe": 1},
+	"guardian": {"max_health": 12, "move_speed_bonus": -0.1, "pickup_radius_bonus": 0.0},
+}
 const TOOL_REACH := 110.0
 const TREASURE_DEFINITIONS := [
 	{"position": Vector2(360, 320), "kind": "supply", "name": "OLD GARDEN CACHE", "weapon": &"", "rarity": "COMMON", "hold": 0.7},
@@ -54,6 +62,9 @@ const TREASURE_DEFINITIONS := [
 	{"position": Vector2(2790, 140), "kind": "hoard", "name": "MINER'S LAST STASH", "weapon": &"", "rarity": "RARE", "hold": 2.0, "hidden": true, "loot": {"gold_ore": 4, "iron_bar": 2, "coins": 40}},
 	{"position": Vector2(150, 130), "kind": "hoard", "name": "HOLLOW STUMP CACHE", "weapon": &"", "rarity": "UNCOMMON", "hold": 1.6, "hidden": true, "loot": {"elderwood": 2, "glow_seeds": 1, "coins": 30}},
 	{"position": Vector2(2790, 1850), "kind": "hoard", "name": "KING'S TITHE", "weapon": &"", "rarity": "LEGENDARY", "hold": 3.0, "hidden": true, "loot": {"relic_shard": 4, "gold_bar": 2, "coins": 120}},
+	{"position": Vector2(3340, 420), "kind": "hoard", "name": "WANDERER'S PACK", "weapon": &"", "rarity": "RARE", "hold": 1.8, "hidden": true, "loot": {"coins": 80, "crystals": 2, "wood": 8}},
+	{"position": Vector2(3800, 2600), "kind": "hoard", "name": "EDGEWILD STASH", "weapon": &"", "rarity": "EPIC", "hold": 2.2, "hidden": true, "loot": {"moonstone": 2, "gold_ore": 3, "coins": 90}},
+	{"position": Vector2(600, 2800), "kind": "xp", "name": "ANCIENT SHRINE", "weapon": &"", "rarity": "RARE", "hold": 1.8},
 ]
 const POND_SPECS := [
 	{"at": Vector2(560, 1180), "radius": Vector2(150, 92)},
@@ -72,14 +83,20 @@ const WILDLIFE_SPECS := [
 	{"kind":"deer", "at":Vector2(2220, 720)}, {"kind":"boar", "at":Vector2(2040, 1420)}, {"kind":"chicken", "at":Vector2(900, 1370)},
 	{"kind":"deer", "at":Vector2(420, 520)}, {"kind":"deer", "at":Vector2(1000, 280)}, {"kind":"boar", "at":Vector2(560, 1560)},
 	{"kind":"chicken", "at":Vector2(1250, 1500)}, {"kind":"boar", "at":Vector2(2450, 1500)}, {"kind":"deer", "at":Vector2(1700, 520)},
+	{"kind":"chicken", "at":Vector2(300, 900)}, {"kind":"chicken", "at":Vector2(2600, 900)}, {"kind":"deer", "at":Vector2(1500, 300)},
+	{"kind":"deer", "at":Vector2(3000, 1600)}, {"kind":"boar", "at":Vector2(1500, 1750)}, {"kind":"chicken", "at":Vector2(3400, 1200)},
+	{"kind":"deer", "at":Vector2(3300, 600)}, {"kind":"boar", "at":Vector2(900, 2100)}, {"kind":"deer", "at":Vector2(3600, 2100)},
+	{"kind":"chicken", "at":Vector2(2100, 2400)}, {"kind":"boar", "at":Vector2(3200, 2500)}, {"kind":"deer", "at":Vector2(600, 2600)},
+	{"kind":"fox", "at":Vector2(1180, 520)}, {"kind":"rabbit", "at":Vector2(1720, 640)},
+	{"kind":"moon_wisp", "at":Vector2(2700, 1680)},
 ]
 const BIOME_ENEMIES := {
 	"grassland": ["melee", "fast", "ranged", "slime", "explosive"],
-	"forest": ["melee", "hound", "slime", "ranged"],
-	"mines": ["golem", "bat", "heavy", "fast"],
-	"caves": ["bat", "golem", "skeleton", "wraith"],
-	"ruins": ["skeleton", "summoner", "wraith", "heavy"],
-	"gloomfen": ["lurker", "slime", "bat", "explosive"],
+	"forest": ["melee", "hound", "slime", "ranged", "stalker"],
+	"mines": ["golem", "bat", "heavy", "fast", "ember"],
+	"caves": ["bat", "golem", "skeleton", "wraith", "warden"],
+	"ruins": ["skeleton", "summoner", "wraith", "heavy", "warden"],
+	"gloomfen": ["lurker", "slime", "bat", "explosive", "stalker"],
 }
 const MINI_LOOT := {
 	"rootmaw": {"elderwood": 4, "hide": 4, "coins": 80, "crystals": 1},
@@ -89,6 +106,7 @@ const MINI_LOOT := {
 const BOSS_LOOT := {
 	"gobblegloom": {"gloom_heart": 1, "crystals": 5, "moonstone": 2, "coins": 250},
 	"hollow_king": {"hollow_crown": 1, "moonstone": 4, "gold_bar": 4, "coins": 400},
+	"ashen_drake": {"drake_scale": 2, "elderwood": 6, "relic_shard": 4, "crystals": 4, "coins": 500},
 }
 
 var player: UnhingedPlayer
@@ -149,6 +167,7 @@ var building: Node2D
 var village: Node2D
 var features: Node2D
 var services: Node
+var world_depth: Node
 var menu_open := ""
 var journal_page := 0
 var fishing: Dictionary = {}
@@ -168,14 +187,22 @@ var in_main_menu := true
 var pause_open := false
 var progress_reset := false
 var death_restart_delay := 0.0
+var world_mode := "standard"
+var character_id := "wayfarer"
 
 static var _boot_skip_menu := false
 static var _boot_open_tutorial := false
+static var _boot_world_mode := "standard"
+static var _boot_character_id := "wayfarer"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("game")
 	get_tree().paused = false
+	world_mode = _normalize_world_mode(_boot_world_mode)
+	character_id = _normalize_character_id(_boot_character_id)
+	_boot_world_mode = "standard"
+	_boot_character_id = "wayfarer"
 	player = get_node("Player") as UnhingedPlayer
 	player.z_index = 2
 	arena = get_node("Arena") as Node2D
@@ -190,6 +217,7 @@ func _ready() -> void:
 	hud_view.menu_closed.connect(_on_menu_closed)
 	hud_view.play_requested.connect(_on_play_requested)
 	hud_view.new_game_requested.connect(_on_new_game_requested)
+	hud_view.world_setup_selected.connect(_on_world_setup_selected)
 	hud_view.pause_requested.connect(_toggle_pause_menu)
 	hud_view.resume_requested.connect(_close_pause_menu)
 	hud_view.save_requested.connect(_on_manual_save_requested)
@@ -203,11 +231,18 @@ func _ready() -> void:
 	progression.set_script(ProgressionScript)
 	add_child(progression)
 	progression.achievement_unlocked.connect(_on_achievement)
+	progression.trial_completed.connect(_on_trial_completed)
 	services = Node.new()
 	services.name = "Services"
 	services.set_script(ServicesScript)
 	add_child(services)
 	services.call("setup", self)
+	world_depth = Node.new()
+	world_depth.name = "WorldDepth"
+	world_depth.set_script(WorldDepthScript)
+	world_depth.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world_depth)
+	world_depth.call("setup", self)
 	effects = Node2D.new()
 	effects.name = "Effects"
 	effects.set_script(EffectsScript)
@@ -306,14 +341,48 @@ func _hostile_count() -> int:
 func _threat() -> int:
 	return day_count + maxi(0, night_wave - 1) + (2 if night_kind == "blood" else 0)
 
+func _normalize_world_mode(value: String) -> String:
+	return value if value in WORLD_MODES else "standard"
+
+func _normalize_character_id(value: String) -> String:
+	return value if CHARACTER_PROFILES.has(value) else "wayfarer"
+
+func _apply_starting_character() -> void:
+	var profile: Dictionary = CHARACTER_PROFILES.get(character_id, CHARACTER_PROFILES["wayfarer"])
+	player.max_health = int(profile.get("max_health", 10))
+	player.health = player.max_health
+	player.move_speed_bonus = float(profile.get("move_speed_bonus", 0.0))
+	player.pickup_radius_bonus = float(profile.get("pickup_radius_bonus", 0.0))
+	for tool in ["axe", "pickaxe", "hoe", "can", "rod"]:
+		tools[tool] = int(profile.get(tool, 0))
+	player.health_changed.emit(player.health, player.max_health)
+
 func _begin_wave() -> void:
 	night_wave += 1
 	GameAudio.set_music_state("combat")
 	wave = _threat()
-	remaining_to_spawn = 5 + wave * 2 + (6 if night_kind == "blood" else 0)
+	remaining_to_spawn = _wave_spawn_count(wave)
 	spawn_timer = 0.15
 	message_timer = 2.1
 	_update_hud("%s - HERE THEY COME" % _wave_name().to_upper())
+
+func _wave_spawn_count(threat_level: int) -> int:
+	var standard_count := 5 + threat_level * 2 + (6 if night_kind == "blood" else 0)
+	match world_mode:
+		"relaxed":
+			return maxi(3, roundi(standard_count * 0.7))
+		"veteran":
+			return roundi(standard_count * 1.25)
+	return standard_count
+
+func _elite_chance_for_night() -> float:
+	var chance := minf(0.35, 0.025 * day_count) * (3.0 if night_kind == "blood" else 1.0)
+	match world_mode:
+		"relaxed":
+			return minf(0.2, chance * 0.5)
+		"veteran":
+			return minf(0.55, chance * 1.25)
+	return minf(0.45, chance)
 
 func _start_night() -> void:
 	is_night = true
@@ -376,7 +445,7 @@ func _spawn_night_enemy() -> void:
 	var type_name := _pick_enemy_type()
 	var enemy := spawn_enemy_type(type_name, _pick_spawn_position())
 	if enemy == null: return
-	var elite_chance := minf(0.35, 0.025 * day_count) * (3.0 if night_kind == "blood" else 1.0)
+	var elite_chance := _elite_chance_for_night()
 	if day_count >= 2 and randf() < elite_chance: enemy.call("make_elite")
 
 func _build_world_life() -> void:
@@ -403,6 +472,7 @@ func _build_world_life() -> void:
 	features.set_script(FeaturesScript)
 	add_child(features)
 	outdoor_nodes.append(features)
+	features.call("set_atmosphere", _season(), weather)
 	village = Node2D.new()
 	village.name = "Village"
 	village.set_script(VillageScript)
@@ -504,17 +574,28 @@ func _dawn() -> void:
 	if is_instance_valid(night_cache):
 		night_cache.queue_free()
 		night_cache = null
+	if is_instance_valid(features):
+		features.call("set_atmosphere", _season(), weather)
 	remaining_to_spawn = 0
 	in_intermission = false
 	night_wave = 0
 	progression.call("add_stat", "nights_survived")
 	day_count += 1
 	progression.call("add_stat", "days_survived")
+	var apiaries: Array = building.call("structures_of_kind", "apiary") if is_instance_valid(building) else []
+	if apiaries.size() > 0:
+		add_inventory("honey", apiaries.size() * 2, false)
+		toast("APIARY HARVEST: +%d HONEY" % (apiaries.size() * 2), 3.0)
+	var pens: Array = building.call("structures_of_kind", "animal_pen") if is_instance_valid(building) else []
+	if pens.size() > 0:
+		add_inventory("hide", pens.size(), false)
 	var old_season := _season_for(day_count - 1)
 	_roll_weather()
 	_regenerate_world()
 	_advance_crops()
 	for i in WILDLIFE_SPECS.size(): _spawn_animal(i)
+	if is_instance_valid(world_depth):
+		world_depth.call("on_new_day", day_count)
 	services.call("on_new_day", day_count)
 	_plan_night()
 	wave = day_count
@@ -541,6 +622,8 @@ func _roll_weather() -> void:
 	if _season() == 3: weather = "snow" if roll < 0.35 else "clear"
 	else: weather = "rain" if roll < (0.3 if _season() == 0 else 0.18) else "clear"
 	GameAudio.set_ambience(weather, is_night)
+	if is_instance_valid(features):
+		features.call("set_atmosphere", _season(), weather)
 
 func get_hour() -> float:
 	if is_night: return fposmod(19.0 + day_clock / NIGHT_SECONDS * 11.0, 24.0)
@@ -677,6 +760,10 @@ func _use_station(station: Node2D) -> void:
 	match station.get_meta("kind"):
 		&"door": _toggle_home()
 		&"bed": _sleep()
+		&"travelling_merchant":
+			world_depth.call("open_merchant")
+		&"secret_mechanism":
+			world_depth.call("try_secret_puzzle", str(station.get_meta("secret_id", "")))
 		&"stove", &"cooker":
 			if cooker_built: open_crafting("kitchen")
 			else: toast("CRAFT A STONE COOKER AT THE WORKBENCH FIRST")
@@ -1236,6 +1323,8 @@ func on_structure_placed(structure: Node2D) -> void:
 	progression.call("add_stat", "structures_placed")
 	spawn_burst(structure.global_position, Color("ffe6a1"), 8)
 	GameAudio.play_sfx(&"build")
+	if is_instance_valid(world_depth):
+		world_depth.call("update_settlement")
 	_save_progress()
 
 # ---------------------------------------------------------------------------
@@ -1255,6 +1344,7 @@ func _track_exploration(delta: float) -> void:
 	progression.call("explore", player.global_position, WORLD_SIZE)
 	var discovered: Dictionary = progression.get("discovered")
 	for entry in Biomes.POIS:
+		if str(entry.get("kind", "")) == "secret": continue
 		if discovered.has(entry.id): continue
 		if player.global_position.distance_to(Vector2(entry.at) * WORLD_SCALE) < float(entry.radius) * WORLD_SCALE.x:
 			discover(str(entry.id))
@@ -1266,13 +1356,23 @@ func _track_exploration(delta: float) -> void:
 
 func discover(id: String) -> void:
 	var discovered: Dictionary = progression.get("discovered")
-	if discovered.has(id): return
-	discovered[id] = true
 	var entry := Biomes.poi(id)
-	if entry.is_empty(): return
+	if entry.is_empty() or discovered.has(id): return
+	if str(entry.get("kind", "")) == "secret":
+		toast("A SEALED MECHANISM WAITS NEARBY")
+		return
+	discovered[id] = true
 	progression.call("add_stat", "discoveries")
 	hud_view.call("show_banner", "DISCOVERED", str(entry.name))
 	_save_progress()
+
+func _on_trial_completed(_id: String, title: String, reward: Dictionary) -> void:
+	for item in reward.keys():
+		add_inventory(str(item), int(reward[item]), false)
+	if is_instance_valid(hud_view):
+		hud_view.call("show_banner", "WORLD TRIAL COMPLETE", title + " - REWARD CLAIMED")
+	if not loading:
+		_save_progress()
 
 func _update_territories(delta: float) -> void:
 	if in_home: return
@@ -1424,6 +1524,11 @@ func _update_treasure_prompt() -> void:
 			prompt = "COOKER NEEDS BUILDING - CLICK OR E AT WORKBENCH"
 		elif kind == &"bed":
 			prompt = "CLICK OR E - REST UNTIL %s" % ("MORNING" if is_night else "DUSK")
+		elif kind == &"travelling_merchant":
+			prompt = "E - BROWSE THE WANDERING MERCHANT"
+		elif kind == &"secret_mechanism":
+			var secret_id := str(station.get_meta("secret_id", ""))
+			prompt = "E - INSPECT " + secret_id.replace("_", " ").to_upper()
 		elif kind == &"bench":
 			prompt = "CLICK OR E - WORKBENCH (CRAFT/BUILD)"
 		elif kind == &"door":
@@ -1599,6 +1704,9 @@ func _open_level_choice() -> void:
 	level_xp -= next_level_xp
 	level += 1
 	next_level_xp = 5 + level * 3
+	GameAudio.play_sfx(&"level_up")
+	effects.call("spawn_ring", player.global_position, Color("fff1a5"), 84.0, 0.48)
+	spawn_burst(player.global_position, Color("fff1a5"), 22)
 	var choices: Array[UpgradeData] = []
 	var pool: Array[UpgradeData] = []
 	for upgrade in upgrades:
@@ -1613,6 +1721,7 @@ func _on_upgrade_selected(upgrade: UpgradeData) -> void:
 	player.apply_upgrade(upgrade.stat, upgrade.amount)
 	level_choice_open = false
 	get_tree().paused = false
+	GameAudio.play_sfx(&"upgrade")
 	spawn_burst(player.global_position, upgrade.icon_color, 16)
 	effects.call("spawn_ring", player.global_position, upgrade.icon_color, 58.0, 0.36)
 	_update_hud("TAKEN: " + upgrade.display_name)
@@ -1698,6 +1807,7 @@ func _push_hud_info() -> void:
 	hud_view.call("set_world_info", {
 		"day": day_count, "season": ItemDB.SEASONS[_season()], "clock": _clock_text(), "night": is_night,
 		"weather": weather, "biome": biome, "danger": danger, "countdown": countdown, "night_kind": night_kind,
+		"world_mode": world_mode, "character_id": character_id,
 		"buffs": buffs, "boss": boss_info, "seed": seed_label, "coins": count("coins"),
 		"build": building.get("build_mode"), "build_kind": str(building.get("selected_kind")), "build_rot": int(building.get("rotation_index")),
 		"build_list": building.call("placeable_kinds") if building.get("build_mode") else [],
@@ -1708,8 +1818,11 @@ func _push_hud_info() -> void:
 func spawn_damage_number(at: Vector2, amount: int, critical: bool = false) -> void:
 	effects.call("spawn_damage_number", at, amount, critical)
 
-func spawn_burst(at: Vector2, color: Color, count_value: int = 8) -> void:
-	if is_instance_valid(effects): effects.call("spawn_burst", at, color, count_value)
+func spawn_burst(at: Vector2, color: Color, count_value: int = 8, speed: float = 145.0, size: float = 4.0) -> void:
+	if is_instance_valid(effects): effects.call("spawn_burst", at, color, count_value, speed, size)
+
+func spawn_trail(at: Vector2, color: Color, count: int = 3, spread: float = 10.0) -> void:
+	if is_instance_valid(effects): effects.call("spawn_trail", at, color, count, spread)
 
 # ---------------------------------------------------------------------------
 # Menus, journal and input
@@ -1765,7 +1878,9 @@ func _save_summary_text() -> String:
 	var d := int(saved.get("day_count", saved.get("wave", 1)))
 	var lv := int(saved.get("level", 1))
 	var k := int(saved.get("kills", 0))
-	return "SAVE: DAY %d  |  LEVEL %d  |  %d KILLS" % [d, lv, k]
+	var mode := _normalize_world_mode(str(saved.get("world_mode", "standard"))).to_upper()
+	var character := _normalize_character_id(str(saved.get("character_id", "wayfarer"))).to_upper()
+	return "DAY %d  |  LEVEL %d  |  %d KILLS\n%s / %s" % [d, lv, k, mode, character]
 
 func _open_main_menu() -> void:
 	in_main_menu = true
@@ -1802,12 +1917,21 @@ func _on_play_requested() -> void:
 	_push_hud_info()
 
 func _on_new_game_requested() -> void:
-	hud_view.call("show_reset_confirm", "new_game", func(): reset_progress(true))
+	hud_view.call("show_world_setup", world_mode, character_id)
+
+func _on_world_setup_selected(selected_mode: String, selected_character: String) -> void:
+	var mode := _normalize_world_mode(selected_mode)
+	var character := _normalize_character_id(selected_character)
+	var start_new_world := func(): reset_progress(true, mode, character)
+	if has_save_file():
+		hud_view.call("show_reset_confirm", "new_game", start_new_world)
+	else:
+		start_new_world.call()
 
 func _on_reset_requested() -> void:
 	hud_view.call("show_reset_confirm", "reset", func(): reset_progress(not in_main_menu))
 
-func reset_progress(start_immediately: bool = false) -> void:
+func reset_progress(start_immediately: bool = false, selected_mode: String = "", selected_character: String = "") -> void:
 	progress_reset = true
 	var dir := DirAccess.open("user://")
 	if dir != null:
@@ -1815,6 +1939,8 @@ func reset_progress(start_immediately: bool = false) -> void:
 			if dir.file_exists(fname): dir.remove(fname)
 	_boot_skip_menu = start_immediately
 	_boot_open_tutorial = start_immediately
+	_boot_world_mode = _normalize_world_mode(selected_mode if not selected_mode.is_empty() else world_mode)
+	_boot_character_id = _normalize_character_id(selected_character if not selected_character.is_empty() else character_id)
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -1976,7 +2102,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		map_open = false
 		hud_view.call("set_inventory_open", false, inventory)
 		hud_view.call("set_map_open", false)
-		journal_page = (journal_page + 1) % 4
+		journal_page = (journal_page + 1) % 5
 		hud_view.call("set_journal", journal_page, services.call("journal_data"))
 	if event.is_action_pressed("inventory") and not event.is_echo():
 		map_open = false
@@ -2040,6 +2166,8 @@ func build_save_state(after_death: bool = false) -> Dictionary:
 	var weapons: Node = player.weapons
 	return {
 		"version": SAVE_VERSION,
+		"world_mode": world_mode,
+		"character_id": character_id,
 		"inventory": inventory,
 		"cooker_built": cooker_built,
 		"cooking_timer": cooking_timer,
@@ -2098,6 +2226,7 @@ func build_save_state(after_death: bool = false) -> Dictionary:
 		"structures": building.call("serialize"),
 		"progression": progression.call("to_dict"),
 		"services": services.call("to_dict"),
+		"world_depth": world_depth.call("to_dict") if is_instance_valid(world_depth) else {},
 	}
 
 func _save_progress(after_death: bool = false) -> void:
@@ -2130,13 +2259,14 @@ func _read_save(path: String) -> Variant:
 	if file == null: return null
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-	if parsed is Dictionary and int(parsed.get("version", 0)) in [1, SAVE_VERSION]: return parsed
+	if parsed is Dictionary and int(parsed.get("version", 0)) in [1, 2, 3, 4, SAVE_VERSION]: return parsed
 	return null
 
 func _load_progress() -> void:
 	var loaded_state: Variant = _read_save(SAVE_PATH)
 	if loaded_state == null: loaded_state = _read_save(SAVE_PATH + ".bak")
 	if loaded_state == null:
+		_apply_starting_character()
 		_plan_night()
 		_roll_weather()
 		services.call("on_new_day", day_count)
@@ -2147,6 +2277,8 @@ func _load_progress() -> void:
 
 func apply_save_state(state: Dictionary) -> void:
 	var version := int(state.get("version", 1))
+	world_mode = _normalize_world_mode(str(state.get("world_mode", "standard")))
+	character_id = _normalize_character_id(str(state.get("character_id", "wayfarer")))
 	var saved_inventory: Variant = state.get("inventory", {})
 	if saved_inventory is Dictionary:
 		inventory.clear()
@@ -2245,6 +2377,9 @@ func apply_save_state(state: Dictionary) -> void:
 	for position_data in saved_broken:
 		if position_data is Array and position_data.size() >= 2:
 			broken_lookup[Vector2i(int(position_data[0]), int(position_data[1]))] = int(position_data[2]) if position_data.size() >= 3 else day_count
+	var saved_world_depth: Variant = state.get("world_depth", {})
+	if saved_world_depth is Dictionary and is_instance_valid(world_depth):
+		world_depth.call("from_dict", saved_world_depth)
 	for resource in get_tree().get_nodes_in_group("gatherables"):
 		var key := Vector2i(roundi(resource.position.x), roundi(resource.position.y))
 		if broken_lookup.has(key): resource.call("restore_broken", int(broken_lookup[key]))
@@ -2274,6 +2409,7 @@ func apply_save_state(state: Dictionary) -> void:
 	for item in inventory.keys(): progression.call("mark_seen", str(item))
 	var saved_services: Variant = state.get("services", {})
 	if saved_services is Dictionary: services.call("from_dict", saved_services)
+	progression.call("check_trials")
 	if version == 1: services.call("on_new_day", day_count)
 	_apply_buffs()
 	if is_instance_valid(hud_view): hud_view.call("set_inventory",inventory)

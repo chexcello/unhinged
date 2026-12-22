@@ -38,6 +38,8 @@ const RECIPES := [
 	{"id": "flower_pot", "station": "workbench", "out": "flower_pot", "qty": 1, "in": {"stone": 2, "fiber": 2}, "unlock": ""},
 	{"id": "banner", "station": "workbench", "out": "banner", "qty": 1, "in": {"fiber": 4, "planks": 1}, "unlock": ""},
 	{"id": "scarecrow", "station": "workbench", "out": "scarecrow", "qty": 1, "in": {"wood": 3, "fiber": 4}, "unlock": ""},
+	{"id": "animal_pen", "station": "workbench", "out": "animal_pen", "qty": 1, "in": {"wood": 12, "fiber": 8}, "unlock": "seen:hide"},
+	{"id": "apiary", "station": "workbench", "out": "apiary", "qty": 1, "in": {"planks": 8, "berries": 4, "glass": 1}, "unlock": "seen:berries"},
 	{"id": "cooking_pot", "station": "workbench", "out": "cooking_pot", "qty": 1, "in": {"stone": 8, "wood": 4}, "unlock": ""},
 	{"id": "furnace", "station": "workbench", "out": "furnace", "qty": 1, "in": {"stone": 14, "coal": 2}, "unlock": "seen:coal"},
 	{"id": "stone_brick", "station": "workbench", "out": "stone_brick", "qty": 1, "in": {"stone": 2}, "unlock": ""},
@@ -80,6 +82,7 @@ const RECIPES := [
 	{"id": "bolt_flinger", "station": "anvil", "out": "weapon:crossbow", "qty": 1, "in": {"iron_bar": 3, "wood": 4, "fiber": 4}, "unlock": "mini:rootmaw"},
 	{"id": "spicy_hose", "station": "anvil", "out": "weapon:flamer", "qty": 1, "in": {"copper_bar": 6, "coal": 6, "gold_bar": 1}, "unlock": "mini:crag_golem"},
 	{"id": "moon_wand", "station": "anvil", "out": "weapon:wand", "qty": 1, "in": {"moon_alloy": 3, "crystals": 3, "elderwood": 2}, "unlock": "boss:hollow_king"},
+	{"id": "obsidian_edge", "station": "anvil", "out": "weapon:obsidian_blade", "qty": 1, "in": {"drake_scale": 2, "moon_alloy": 2, "elderwood": 3}, "unlock": "boss:ashen_drake"},
 	{"id": "ammo_pack", "station": "anvil", "out": "special:ammo", "qty": 1, "in": {"scrap": 2, "copper_bar": 1}, "unlock": ""},
 	{"id": "gloom_bait", "station": "anvil", "out": "special:summon_gobblegloom", "qty": 1, "in": {"bog_moss": 5, "raw_meat": 3, "crystals": 1}, "unlock": "boss:gobblegloom"},
 	# --- Kitchen (home cooker / cooking pot) ---
@@ -95,6 +98,7 @@ const RECIPES := [
 	{"id": "sushi_platter", "station": "kitchen", "out": "sushi_platter", "qty": 1, "in": {"trout": 1, "cave_eel": 1, "tomato": 1}, "unlock": "seen:cave_eel"},
 	{"id": "glow_tart", "station": "kitchen", "out": "glow_tart", "qty": 1, "in": {"glowberry": 2, "corn": 1, "feather": 1}, "unlock": "seen:glowberry"},
 	{"id": "health_tonic", "station": "kitchen", "out": "health_tonic", "qty": 1, "in": {"glowcap": 1, "berries": 2}, "unlock": "seen:glowcap"},
+	{"id": "honey_tonic", "station": "kitchen", "out": "health_tonic", "qty": 2, "in": {"honey": 2, "berries": 2}, "unlock": "seen:honey"},
 ]
 
 static func for_station(station: String) -> Array:

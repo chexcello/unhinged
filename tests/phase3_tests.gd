@@ -286,7 +286,7 @@ func _test_building() -> void:
 func _test_village() -> void:
 	print("[village + quests]")
 	var villagers := get_nodes_in_group("villagers")
-	check(villagers.size() == 5, "five villagers live in Bramblewick")
+	check(villagers.size() == 6, "six villagers live in Bramblewick")
 	game.day_clock = 100.0  # ~11:24
 	game.services.call("_process", 1.0)
 	var bertha: Node2D = null

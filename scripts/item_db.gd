@@ -33,6 +33,7 @@ const ITEMS := {
 	"moonstone": {"name": "MOONSTONE", "cat": "magic", "price": 30, "color": Color("c9d4ff")},
 	"gloom_heart": {"name": "GLOOM HEART", "cat": "magic", "price": 120, "color": Color("8a5bd6")},
 	"hollow_crown": {"name": "HOLLOW CROWN", "cat": "magic", "price": 200, "color": Color("ffe27a")},
+	"drake_scale": {"name": "ASHEN DRAKE SCALE", "cat": "magic", "price": 140, "color": Color("ff9a55")},
 	# Crops and seeds
 	"turnip": {"name": "TURNIP", "cat": "crop", "price": 6, "color": Color("f2d6e7")},
 	"potato": {"name": "POTATO", "cat": "crop", "price": 7, "color": Color("c9a26b")},
@@ -66,6 +67,7 @@ const ITEMS := {
 	"frost_soup": {"name": "FROST SOUP", "cat": "food", "price": 30, "color": Color("a8e0ff"), "heal": 2, "buffs": ["speed", "regen"], "time": 100.0},
 	"sushi_platter": {"name": "SUSHI PLATTER", "cat": "food", "price": 40, "color": Color("f2b8c6"), "heal": 3, "buffs": ["combat", "regen"], "time": 110.0},
 	"glow_tart": {"name": "GLOWBERRY TART", "cat": "food", "price": 90, "color": Color("d37bff"), "heal": 4, "buffs": ["speed", "regen", "combat", "gather"], "time": 180.0},
+	"honey": {"name": "WILD HONEY", "cat": "food", "price": 12, "color": Color("ffd46f"), "heal": 2, "buffs": ["regen"], "time": 75.0},
 	"health_tonic": {"name": "HEALTH TONIC", "cat": "food", "price": 25, "color": Color("ff6f8f"), "heal": 6},
 	# Placeables
 	"workbench": {"name": "WORKBENCH", "cat": "placeable", "price": 8, "color": Color("bd8551")},
@@ -89,6 +91,8 @@ const ITEMS := {
 	"statue": {"name": "GOLD STATUE", "cat": "placeable", "price": 60, "color": Color("ffd96b")},
 	"sprinkler": {"name": "SPRINKLER", "cat": "placeable", "price": 30, "color": Color("7fc8e8")},
 	"scarecrow": {"name": "SCARECROW", "cat": "placeable", "price": 8, "color": Color("e3bc58")},
+	"animal_pen": {"name": "ANIMAL PEN", "cat": "placeable", "price": 18, "color": Color("b98a5a")},
+	"apiary": {"name": "APIARY", "cat": "placeable", "price": 24, "color": Color("f4d35e")},
 	# Currency
 	"coins": {"name": "COINS", "cat": "misc", "price": 1, "color": Color("ffd46f")},
 }

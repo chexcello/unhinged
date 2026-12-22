@@ -25,6 +25,36 @@ func configure(kind: String) -> void:
 		health = 4
 		move_speed = 35.0
 		meat_yield = 4
+	elif kind == "fox":
+		health = 2
+		move_speed = 68.0
+		meat_yield = 2
+	elif kind == "rabbit":
+		health = 1
+		move_speed = 75.0
+		meat_yield = 1
+	elif kind == "moon_wisp":
+		health = 1
+		move_speed = 42.0
+		meat_yield = 0
+	elif animal_type in ["fox", "rabbit", "moon_wisp"]:
+		var walk := clampf(velocity.length() / maxf(move_speed, 1.0), 0.0, 1.0)
+		var rare_color := Color("d08a55") if animal_type == "fox" else (Color("e9e4c8") if animal_type == "rabbit" else Color("9fe8ff"))
+		var rare_size := 10.0 if animal_type == "rabbit" else 12.0
+		draw_rect(Rect2(-rare_size - 2, 8, rare_size * 2.0 + 4, 6), Color(0.12,0.10,0.19,0.42))
+		draw_set_transform(Vector2(0, -absf(sin(animation_clock * 10.0)) * (2.0 if walk > 0.1 else 0.4)), 0.0, Vector2(facing,1.0))
+		draw_rect(Rect2(-rare_size, -5, rare_size * 2.0, 13), rare_color)
+		draw_rect(Rect2(rare_size - 2, -12, 9, 9), rare_color.lightened(0.08))
+		if animal_type == "rabbit":
+			draw_rect(Rect2(rare_size + 2, -20, 3, 10), rare_color)
+			draw_rect(Rect2(rare_size + 7, -20, 3, 10), rare_color)
+		elif animal_type == "fox":
+			draw_colored_polygon(PackedVector2Array([Vector2(-rare_size-8,-2),Vector2(-rare_size,-7),Vector2(-rare_size+2,4)]), Color("f3dfbd"))
+			draw_rect(Rect2(rare_size+4,-9,2,2),Color("241d35"))
+		else:
+			draw_rect(Rect2(-4,-10,8,8),Color("dffcff",0.8))
+			draw_rect(Rect2(-1,-13,2,2),Color("fff7c7"))
+		draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
 	else:
 		health = 2
 		move_speed = 30.0

@@ -19,9 +19,10 @@ static func create_weapons() -> Array[WeaponData]:
 	result.append(_weapon("crossbow", "BOLT FLINGER", "pierce", false, 4, 760.0, 0.55, 8, 64, 1.1, Color("e8c48a"), 4.0, 700.0, "Manual · bolts pierce lines of foes"))
 	result.append(_weapon("flamer", "SPICY HOSE", "flame", true, 1, 300.0, 0.06, 60, 240, 1.4, Color("ff8a3c"), 5.0, 170.0, "Auto · short-range fire cone"))
 	result.append(_weapon("wand", "MOON WAND", "homing", false, 3, 420.0, 0.22, 20, 160, 0.9, Color("c9d4ff"), 5.0, 600.0, "Manual · homing moonbolts"))
-	var rarities := ["STARTER", "CRAFTED", "STARTER", "COMMON", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "EPIC", "FORGED", "FORGED", "FORGED", "MYTHIC"]
-	var scrap_costs := [0, 0, 0, 4, 4, 7, 10, 15, 22, 12, 0, 0, 0, 0]
-	var crystal_costs := [0, 0, 0, 0, 0, 1, 2, 3, 5, 2, 0, 0, 0, 0]
+	result.append(_weapon("obsidian_blade", "OBSIDIAN EDGE", "sword", false, 7, 0.0, 0.30, 0, 0, 0.0, Color("ff9a55"), 0.0, 104.0, "Boss relic · heavy burning arc"))
+	var rarities := ["STARTER", "CRAFTED", "STARTER", "COMMON", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "EPIC", "FORGED", "FORGED", "FORGED", "MYTHIC", "RELIC"]
+	var scrap_costs := [0, 0, 0, 4, 4, 7, 10, 15, 22, 12, 0, 0, 0, 0, 0]
+	var crystal_costs := [0, 0, 0, 0, 0, 1, 2, 3, 5, 2, 0, 0, 0, 0, 5]
 	for i in result.size():
 		result[i].rarity = rarities[i]
 		result[i].craft_scrap = scrap_costs[i]
