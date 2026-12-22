@@ -27,6 +27,7 @@ var max_health := MAX_HEALTH
 var health := MAX_HEALTH
 var invulnerable_time := 0.0
 var dash_time := 0.0
+var leech_timer := 0.0  # set every frame by an attached bog leech
 var dash_cooldown := 0.0
 var facing := Vector2.RIGHT
 var hit_flash := 0.0
@@ -136,6 +137,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		var speed := SPRINT_SPEED if sprint_requested and stamina > 0.0 else WALK_SPEED
 		speed *= 1.0 + move_speed_bonus + buff_speed
+		if leech_timer > 0.0:
+			leech_timer = maxf(0.0, leech_timer - delta)
+			speed *= 0.55
 		var target := input_dir * speed if hurt_stun <= 0.0 else Vector2.ZERO
 		velocity = velocity.move_toward(target, (ACCELERATION if input_dir != Vector2.ZERO else FRICTION) * delta)
 		velocity += knockback_velocity

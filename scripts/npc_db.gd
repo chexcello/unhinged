@@ -123,7 +123,7 @@ const QUESTS := {
 }
 
 const BOUNTY_TARGETS := ["melee", "fast", "ranged", "slime", "bat", "skeleton", "hound", "wraith", "lurker", "golem"]
-const ENEMY_NAMES := {"melee": "GREMLINS", "fast": "ZIPPERS", "ranged": "SPITTERS", "heavy": "BRUTES", "explosive": "BOOMERS", "flying": "FLAPPERS", "summoner": "CALLERS", "slime": "SLIMES", "slimelet": "SLIMELETS", "bat": "CAVE BATS", "golem": "ROCK GOLEMS", "skeleton": "SKELETONS", "lurker": "BOG LURKERS", "wraith": "WRAITHS", "hound": "SHADOW HOUNDS", "rootmaw": "ROOTMAW", "crag_golem": "CRAG GOLEM", "bog_mother": "BOG MOTHER"}
+const ENEMY_NAMES := {"melee": "GREMLINS", "fast": "ZIPPERS", "ranged": "SPITTERS", "heavy": "BRUTES", "explosive": "BOOMERS", "flying": "FLAPPERS", "summoner": "CALLERS", "slime": "SLIMES", "slimelet": "SLIMELETS", "bat": "CAVE BATS", "golem": "ROCK GOLEMS", "skeleton": "SKELETONS", "lurker": "BOG LURKERS", "wraith": "WRAITHS", "hound": "SHADOW HOUNDS", "rootmaw": "ROOTMAW", "crag_golem": "CRAG GOLEM", "bog_mother": "BOG MOTHER", "stalker": "FEN STALKERS", "ember": "EMBER HEXES", "warden": "GRAVE WARDENS", "shieldbearer": "SHIELDBEARERS", "drummer": "WAR DRUMMERS", "leech": "BOG LEECHES"}
 
 static func npc(id: String) -> Dictionary:
 	return NPCS.get(id, {})

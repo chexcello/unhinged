@@ -100,16 +100,16 @@ const WILDLIFE_SPECS := [
 ]
 const BIOME_ENEMIES := {
 	"grassland": ["melee", "fast", "ranged", "slime", "explosive"],
-	"forest": ["melee", "hound", "slime", "ranged", "stalker"],
+	"forest": ["melee", "hound", "slime", "ranged", "stalker", "drummer"],
 	"mines": ["golem", "bat", "heavy", "fast", "ember"],
-	"caves": ["bat", "golem", "skeleton", "wraith", "warden"],
-	"ruins": ["skeleton", "summoner", "wraith", "heavy", "warden"],
-	"gloomfen": ["lurker", "slime", "bat", "explosive", "stalker"],
-	"desert": ["fast", "ember", "golem", "stalker"],
-	"highlands": ["golem", "warden", "ember", "bat"],
-	"frostlands": ["wraith", "hound", "skeleton", "slime"],
-	"mushroom_wilds": ["slime", "lurker", "stalker", "bat"],
-	"unhinged_reach": ["wraith", "warden", "summoner", "stalker"],
+	"caves": ["bat", "golem", "skeleton", "wraith", "warden", "leech"],
+	"ruins": ["skeleton", "summoner", "wraith", "heavy", "warden", "shieldbearer"],
+	"gloomfen": ["lurker", "slime", "bat", "explosive", "stalker", "leech"],
+	"desert": ["fast", "ember", "golem", "stalker", "drummer"],
+	"highlands": ["golem", "warden", "ember", "bat", "shieldbearer"],
+	"frostlands": ["wraith", "hound", "skeleton", "slime", "shieldbearer"],
+	"mushroom_wilds": ["slime", "lurker", "stalker", "bat", "leech"],
+	"unhinged_reach": ["wraith", "warden", "summoner", "stalker", "drummer", "shieldbearer"],
 }
 const MINI_LOOT := {
 	"rootmaw": {"elderwood": 4, "hide": 4, "coins": 80, "crystals": 1},

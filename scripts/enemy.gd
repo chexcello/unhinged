@@ -4,8 +4,8 @@ signal died(xp_reward: int, world_position: Vector2)
 
 const ProjectileScript := preload("res://scripts/projectile.gd")
 const EnemyCatalog := preload("res://scripts/enemy_catalog.gd")
-const MAX_TYPES := ["melee", "ranged", "fast", "heavy", "explosive", "flying", "summoner", "slime", "slimelet", "bat", "golem", "skeleton", "lurker", "wraith", "hound", "warden", "stalker", "ember", "rootmaw", "crag_golem", "bog_mother"]
-const RANGED_TYPES := ["ranged", "summoner", "golem", "skeleton"]
+const MAX_TYPES := ["melee", "ranged", "fast", "heavy", "explosive", "flying", "summoner", "slime", "slimelet", "bat", "golem", "skeleton", "lurker", "wraith", "hound", "warden", "stalker", "ember", "rootmaw", "crag_golem", "bog_mother", "shieldbearer", "drummer", "leech"]
+const RANGED_TYPES := ["ranged", "summoner", "golem", "skeleton", "drummer"]
 const FLYING_TYPES := ["flying", "bat", "wraith"]
 const MINIBOSSES := ["rootmaw", "crag_golem", "bog_mother"]
 
@@ -32,6 +32,10 @@ var lunge_timer := 0.0
 var clock := 0.0
 var revealed := true
 var size_scale := 1.0
+var shield_facing := Vector2.RIGHT  # shieldbearer: blocks hits coming from this side
+var drum_timer := 0.0  # time left on a war drummer's speed buff
+var attached := false  # bog leech latched onto the player
+var latch_offset := Vector2.ZERO
 
 func configure(type_name: String, wave: int) -> void:
 	enemy_type = type_name if type_name in MAX_TYPES else "melee"
@@ -86,13 +90,31 @@ func _physics_process(delta: float) -> void:
 	summon_timer -= delta
 	special_timer -= delta
 	lunge_timer = maxf(0.0, lunge_timer - delta)
+	drum_timer = maxf(0.0, drum_timer - delta)
 	slow_timer = maxf(0.0, slow_timer - delta)
 	flash_timer = maxf(0.0, flash_timer - delta)
 	var offset := player.global_position - global_position
 	var distance := offset.length()
 	var game := get_tree().current_scene
 	var safe_at_home: bool = game.has_method("is_player_sheltered") and bool(game.call("is_player_sheltered"))
-	var speed := move_speed * (0.55 if slow_timer > 0.0 else 1.0)
+	var speed := move_speed * (0.55 if slow_timer > 0.0 else 1.0) * (1.35 if drum_timer > 0.0 else 1.0)
+	if enemy_type == "leech" and _process_leech(delta, game, safe_at_home):
+		queue_redraw()
+		return
+	if enemy_type == "shieldbearer" and distance > 0.01:
+		# the shield turns slowly, so dashing around it opens its back
+		var want := offset.normalized()
+		shield_facing = shield_facing.rotated(clampf(shield_facing.angle_to(want), -1.5 * delta, 1.5 * delta)).normalized()
+	if enemy_type == "drummer" and special_timer <= 0.0:
+		special_timer = 3.0
+		var buffed := 0
+		for ally in get_tree().get_nodes_in_group("enemies"):
+			if ally != self and is_instance_valid(ally) and ally.global_position.distance_to(global_position) < 170.0:
+				ally.set("drum_timer", 3.5)
+				buffed += 1
+		if buffed > 0 and game.has_method("spawn_burst"): game.call("spawn_burst", global_position, Color("ffb347"), 8)
+		var fx := game.get_node_or_null("Effects") if is_instance_valid(game) else null
+		if is_instance_valid(fx): fx.call("spawn_ring", global_position, Color("ffb347"), 170.0, 0.4)
 	var target_velocity := Vector2.ZERO
 	if enemy_type == "lurker" and not revealed and distance < 150.0:
 		revealed = true
@@ -147,6 +169,27 @@ func _physics_process(delta: float) -> void:
 			game.call("spawn_enemy_type", "melee", global_position + Vector2(randf_range(-30, 30), randf_range(-30, 30)))
 	queue_redraw()
 
+## Bog leech: once latched it rides the player, slows them and drains health until they dash it off.
+func _process_leech(delta: float, game: Node, safe_at_home: bool) -> bool:
+	if not attached: return false
+	if safe_at_home or float(player.get("dash_time")) > 0.0:
+		attached = false
+		var fling := latch_offset.normalized() if latch_offset.length_squared() > 0.01 else Vector2.RIGHT
+		global_position = player.global_position + fling * 46.0
+		knockback_velocity = fling * 260.0
+		attack_timer = 1.6
+		if game.has_method("spawn_burst"): game.call("spawn_burst", global_position, Color("9b6a8a"), 6)
+		take_damage(2, Vector2.ZERO)
+		return true
+	global_position = player.global_position + latch_offset
+	velocity = Vector2.ZERO
+	player.set("leech_timer", 0.25)
+	if attack_timer <= 0.0:
+		attack_timer = attack_cooldown
+		player.call("take_damage", attack_damage, Vector2.ZERO)
+		health = mini(max_health, health + 1)
+	return true
+
 func _miniboss_attacks(offset: Vector2, distance: float, game: Node) -> void:
 	if distance < 34.0 * size_scale and attack_timer <= 0.0:
 		attack_timer = 1.0
@@ -187,6 +230,12 @@ func _attack(direction: Vector2) -> void:
 		"explosive":
 			_explode(direction * 95.0)
 			_die()
+		"drummer":
+			pass  # drummers only buff their allies
+		"leech":
+			attached = true
+			latch_offset = (global_position - player.global_position).limit_length(14.0)
+			player.call("take_damage", attack_damage, Vector2.ZERO)
 		_:
 			player.call("take_damage", attack_damage, direction * 28.0)
 
@@ -202,6 +251,14 @@ func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 				if candidate.global_position.distance_to(global_position) < 110.0:
 					amount = maxi(1, amount - 1)
 					break
+	if enemy_type == "shieldbearer" and impulse.length_squared() > 0.01 and impulse.normalized().dot(shield_facing) < -0.35:
+		# hit from the front: the shield takes it
+		flash_timer = 0.06
+		knockback_velocity += impulse * 0.35
+		var g := get_tree().current_scene
+		if g.has_method("spawn_burst"): g.call("spawn_burst", global_position + shield_facing * 14.0, Color("d8e2f0"), 4)
+		queue_redraw()
+		return
 	health -= amount
 	flash_timer = 0.12
 	revealed = true
@@ -276,6 +333,9 @@ func _draw() -> void:
 		"warden": body_color = Color("8db3a2"); size = 15.0
 		"stalker": body_color = Color("76618e"); size = 10.0
 		"ember": body_color = Color("db7443"); size = 11.0
+		"shieldbearer": body_color = Color("6c7a8a"); size = 13.0
+		"drummer": body_color = Color("a8553a"); size = 12.0
+		"leech": body_color = Color("6b3f5c"); size = 7.0
 	size *= size_scale
 	if flash_timer > 0.0: body_color = Color("fff0ca")
 	var alpha := 1.0
@@ -344,6 +404,24 @@ func _draw() -> void:
 			draw_rect(Rect2(-size, -size, size * 2.0, size * 1.7), body_color)
 			draw_rect(Rect2(-size * 0.7, -size * 0.78, size * 0.65, size * 0.24), body_color.lightened(0.2))
 			draw_rect(Rect2(size * 0.22, size * 0.45, size * 0.62, 3), body_color.darkened(0.22))
+	if enemy_type == "shieldbearer":
+		var f := shield_facing
+		var c := f * (size + 4.0)
+		var perp := f.orthogonal()
+		for i in range(-3, 4):
+			var p := c + perp * float(i) * 3.2
+			draw_rect(Rect2(p.x - 3, p.y - 3, 6, 6), Color("d8e2f0", alpha) if absi(i) < 3 else Color("3a4250", alpha))
+	elif enemy_type == "drummer":
+		var beat := 2.0 if special_timer > 2.7 else 0.0
+		draw_rect(Rect2(-8, size * 0.5 - beat, 16, 10), Color("3a2a22", alpha))
+		draw_rect(Rect2(-7, size * 0.5 + 1 - beat, 14, 8), Color("e0b070", alpha))
+		draw_rect(Rect2(-size - 4, -2, 4, 10), Color("e8d8b0", alpha))
+	elif enemy_type == "leech":
+		var wiggle := sin(clock * 12.0) * 2.0
+		draw_rect(Rect2(-size - 4 + wiggle, -2, 5, 4), body_color.lightened(0.2))
+		draw_rect(Rect2(-2, size * 0.6, 4, 3), Color("ff8fb0", alpha))
+	if drum_timer > 0.0 and enemy_type != "drummer":
+		draw_rect(Rect2(-size, -size - 6, size * 2.0, 2), Color("ffb347", 0.8 * alpha))
 	if enemy_type in ["flying", "bat"]:
 		var flap := sin(Time.get_ticks_msec() * 0.012) * 3.0
 		var wing := Color("b3e5ff") if enemy_type == "flying" else Color("3d3352")

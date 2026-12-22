@@ -110,6 +110,28 @@ static func create_for_wave(type_name: String, wave: int) -> Resource:
 			data.attack_cooldown = 1.0
 			data.attack_damage = 2
 			data.xp_reward = 4
+		"shieldbearer":
+			data.display_name = "Shieldbearer"
+			data.max_health = 6 + int(wave / 2)
+			data.move_speed = 50.0 + wave
+			data.attack_range = 30.0
+			data.attack_cooldown = 1.1
+			data.attack_damage = 2
+			data.xp_reward = 4
+		"drummer":
+			data.display_name = "War Drummer"
+			data.max_health = 5 + int(wave / 3)
+			data.move_speed = 58.0 + wave
+			data.attack_range = 170.0
+			data.attack_cooldown = 3.0
+			data.xp_reward = 4
+		"leech":
+			data.display_name = "Bog Leech"
+			data.max_health = 3 + int(wave / 4)
+			data.move_speed = 118.0 + wave * 1.5
+			data.attack_range = 22.0
+			data.attack_cooldown = 1.4
+			data.xp_reward = 3
 		"ember":
 			data.display_name = "Ember Hex"
 			data.max_health = 5 + int(wave / 2)
