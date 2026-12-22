@@ -134,6 +134,12 @@ func roll_event(day: int) -> void:
 	]
 	if day >= 2 and factor >= 2:
 		events.append({"id": "giant_chicken", "name": "THE BIG PECK", "detail": "SOMETHING HUGE IS PECKING AROUND THE %s" % Biomes.biome_name(biome), "duration": 220.0, "reward": "", "weight": 0.7 + float(factor - 1) * 0.45})
+	if not is_night and day >= 2:
+		events.append({"id": "chicken_roundup", "name": "THE GREAT CHICKEN ROUNDUP", "detail": "BERTHA'S PRIZE CHICKENS ESCAPED - CATCH 4 BEFORE TIME RUNS OUT", "duration": 120.0, "reward": "", "weight": 2.5})
+	if factor >= 2 and not is_night and biome in ["forest", "grassland", "mushroom_wilds", "highlands"]:
+		events.append({"id": "walking_woods", "name": "THE WALKING WOODS", "detail": "A SMALL GROUP OF TREES HAS DECIDED TO GO SOMEWHERE", "duration": 200.0, "reward": "", "weight": 0.9 + float(factor - 2) * 0.4})
+	if factor >= 2:
+		events.append({"id": "snail_shop", "name": "SHELLBY'S SLOW EMPORIUM", "detail": "A GIANT SNAIL WITH A SHOP ON ITS BACK IS CRAWLING THROUGH - IT ONLY BARTERS", "duration": 260.0, "reward": "", "weight": 1.2})
 	if factor >= 3 and (weather == "rain" or is_night or biome in ["mushroom_wilds", "unhinged_reach"]):
 		events.append({"id": "odd_machine", "name": "THE CROOKED MACHINE", "detail": "A MACHINE HUMS AT AN IMPOSSIBLE ANGLE - IT IS WAITING FOR A CHOICE", "duration": 180.0, "reward": "", "weight": 0.3 + float(factor - 2) * 0.5})
 	events = events.filter(func(event: Dictionary) -> bool: return str(event.id) not in event_history.slice(-3))
@@ -226,7 +232,7 @@ func _spawn_event_content() -> void:
 		var at := Vector2(float(saved_position[0]), float(saved_position[1]))
 		var node: Node2D
 		match str(entry.get("kind", "")):
-			"fox", "rabbit", "giant_chicken":
+			"fox", "rabbit", "giant_chicken", "runaway_chicken", "walking_tree", "shop_snail":
 				node = AnimalScene.instantiate() as Node2D
 				node.call("configure", str(entry.kind))
 				if is_instance_valid(actor_root): actor_root.add_child(node)
@@ -239,6 +245,8 @@ func _spawn_event_content() -> void:
 				continue
 		node.global_position = at
 		node.set_meta("world_event_content", true)
+		if node.has_signal("meat_dropped") and str(entry.kind) == "walking_tree":
+			node.connect("meat_dropped", _on_walking_tree_felled.bind(node))
 		event_content_nodes.append(node)
 
 func _prepare_event_content() -> void:
@@ -269,6 +277,20 @@ func _prepare_event_content() -> void:
 		"giant_chicken":
 			var at := (origin + Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU)) * rng.randf_range(180.0, 300.0)).clamp(Vector2(120, 120), Biomes.WORLD_SIZE - Vector2(120, 120))
 			content.append({"kind": "giant_chicken", "position": [at.x, at.y]})
+		"chicken_roundup":
+			var pen: Vector2 = Biomes.poi_world("village")
+			for i in 4:
+				var at: Vector2 = (pen + Vector2.RIGHT.rotated(TAU * float(i) / 4.0 + 0.4) * rng.randf_range(160.0, 300.0)).clamp(Vector2(120, 120), Biomes.WORLD_SIZE - Vector2(120, 120))
+				content.append({"kind": "runaway_chicken", "position": [at.x, at.y]})
+			active_event["caught"] = 0
+		"walking_woods":
+			var grove := (origin + Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU)) * 260.0).clamp(Vector2(160, 160), Biomes.WORLD_SIZE - Vector2(160, 160))
+			for i in 5:
+				var at: Vector2 = grove + Vector2(rng.randf_range(-70.0, 70.0), rng.randf_range(-50.0, 50.0))
+				content.append({"kind": "walking_tree", "position": [at.x, at.y]})
+		"snail_shop":
+			var at := (origin + Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU)) * 340.0).clamp(Vector2(140, 140), Biomes.WORLD_SIZE - Vector2(140, 140))
+			content.append({"kind": "shop_snail", "position": [at.x, at.y]})
 		"odd_machine":
 			var at := (origin + Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU)) * 220.0).clamp(Vector2(120, 120), Biomes.WORLD_SIZE - Vector2(120, 120))
 			active_event["site_position"] = [at.x, at.y]
@@ -314,7 +336,122 @@ func interact_oddity() -> void:
 	]
 	game.call("open_menu", "world_event:odd_machine", "THE CROOKED MACHINE", "ITS SHADOW POINTS UP. THE HUM CHANGES WHEN YOU LOOK AWAY.", rows, "CHOOSE")
 
+func on_chicken_caught(chicken: Node) -> void:
+	if not is_event_active("chicken_roundup") or bool(active_event.get("resolved", false)): return
+	active_event["caught"] = int(active_event.get("caught", 0)) + 1
+	var caught := int(active_event.caught)
+	_remove_content_entry(chicken)
+	game.call("toast", "CHICKEN CAUGHT! %d / 4" % caught, 2.0)
+	if caught >= 4:
+		active_event["resolved"] = true
+		game.call("add_inventory", "coins", 45, false)
+		game.call("add_inventory", "odd_egg", 1, false)
+		var progression: Node = game.get("progression")
+		if is_instance_valid(progression): progression.call("add_friendship", "bertha", 2)
+		world_flags["roundup_wins"] = int(world_flags.get("roundup_wins", 0)) + 1
+		change_factor(-3.0, "ORDER RETURNS TO THE COOP")
+		var hud: Node = game.get("hud_view")
+		if is_instance_valid(hud): hud.call("show_banner", "ROUNDUP CHAMPION", "BERTHA PAYS 45 COINS AND AN EGG SHE CANNOT EXPLAIN")
+		_finish_event()
+		game.call("_save_progress")
+
+func _remove_content_entry(node: Node) -> void:
+	var content: Array = active_event.get("content", [])
+	if not node is Node2D: return
+	var p := (node as Node2D).global_position
+	var best := -1
+	var best_d := INF
+	for i in content.size():
+		var pos: Array = content[i].get("position", [])
+		if pos.size() < 2: continue
+		var d := p.distance_to(Vector2(float(pos[0]), float(pos[1])))
+		if str(content[i].get("kind", "")) in ["runaway_chicken", "walking_tree"] and d < best_d:
+			best_d = d
+			best = i
+	if best >= 0: content.remove_at(best)
+	active_event["content"] = content
+	event_content_nodes.erase(node)
+
+func _on_walking_tree_felled(_amount: int, _at: Vector2, tree: Node) -> void:
+	if not is_event_active("walking_woods"): return
+	game.call("add_inventory", "wood", 4, false)
+	game.call("add_inventory", "elderwood", 1, false)
+	active_event["felled"] = int(active_event.get("felled", 0)) + 1
+	world_flags["trees_felled_walking"] = int(world_flags.get("trees_felled_walking", 0)) + 1
+	_remove_content_entry(tree)
+	change_factor(-1.0, "THE FOREST GOES STILL", false)
+	game.call("toast", "THE TREE STOPS WALKING. +4 WOOD +1 ELDERWOOD", 2.4)
+	var walkers := 0
+	for n in event_content_nodes:
+		if is_instance_valid(n) and not n.is_queued_for_deletion() and n != tree: walkers += 1
+	if walkers == 0:
+		active_event["resolved"] = true
+		game.call("toast", "THE WALKING WOODS ARE LUMBER NOW. SOMEWHERE, A FOREST FROWNS", 3.0)
+		_finish_event()
+
+func interact_walking_tree() -> void:
+	if not is_event_active("walking_woods") or bool(active_event.get("resolved", false)):
+		game.call("toast", "IT IS JUST A TREE. PROBABLY")
+		return
+	var rows: Array[Dictionary] = [
+		{"id": "ask_trees", "name": "ASK WHERE THEY ARE GOING", "tag": "PEACEFUL", "detail": "THEY MIGHT LEAVE YOU SOMETHING - AND THE WORLD GETS STRANGER", "ready": int(active_event.get("felled", 0)) == 0},
+		{"id": "close", "name": "LET THEM WALK (OR CHOP ONE)", "tag": "", "detail": "CHOPPING A WALKER GIVES ELDERWOOD BUT THE OTHERS WILL REMEMBER", "ready": true},
+	]
+	game.call("open_menu", "world_event:walking_woods", "THE WALKING WOODS", "FIVE TREES SHUFFLE PAST IN SINGLE FILE. THE SMALLEST ONE WAVES A BRANCH.", rows, "CHOOSE")
+
+func interact_snail_shop() -> void:
+	if not is_event_active("snail_shop"):
+		game.call("toast", "THE SNAIL HAS CRAWLED ON")
+		return
+	var rows: Array[Dictionary] = []
+	for trade in SNAIL_TRADES:
+		var give: Dictionary = trade.give
+		rows.append({"id": "snail:" + str(trade.id), "name": str(trade.name), "tag": _cost_label(give), "detail": str(trade.detail), "ready": bool(game.call("can_afford", give))})
+	rows.append({"id": "close", "name": "WAVE GOODBYE (SLOWLY)", "tag": "", "detail": "", "ready": true})
+	game.call("open_menu", "world_event:snail_shop", "SHELLBY'S SLOW EMPORIUM", "\"COINS? HOW VULGAR. WHAT ELSE HAVE YOU GOT?\"", rows, "CLICK TO BARTER")
+
+const SNAIL_TRADES := [
+	{"id": "fish_moon", "name": "1 MOONSTONE", "give": {"fish": 4}, "get": {"moonstone": 1}, "detail": "SHELLBY LOVES A FISHY SMELL"},
+	{"id": "hide_seeds", "name": "3 GLOW SEEDS", "give": {"hide": 3}, "get": {"glow_seeds": 3}, "detail": "SEEDS THAT GROW TOWARD THE MOON"},
+	{"id": "stone_relic", "name": "2 RELIC SHARDS", "give": {"stone": 12}, "get": {"relic_shard": 2}, "detail": "IT EATS ROCKS. DO NOT ASK"},
+	{"id": "berry_egg", "name": "2 ODD EGGS", "give": {"berries": 6}, "get": {"odd_egg": 2}, "detail": "WHERE DID A SNAIL GET EGGS"},
+]
+
+func _cost_label(costs: Dictionary) -> String:
+	var parts: Array[String] = []
+	for k in costs: parts.append("%d %s" % [int(costs[k]), str(k).replace("_", " ").to_upper()])
+	return ", ".join(parts)
+
 func handle_world_event(event_id: String, row_id: String) -> void:
+	if event_id == "snail_shop" and row_id.begins_with("snail:"):
+		if not is_event_active("snail_shop"): return
+		for trade in SNAIL_TRADES:
+			if "snail:" + str(trade.id) != row_id: continue
+			var give: Dictionary = trade.give
+			if not game.call("can_afford", give):
+				game.call("toast", "SHELLBY LOOKS UNIMPRESSED")
+				return
+			for k in give: game.call("remove_inventory", str(k), int(give[k]))
+			var gets: Dictionary = trade["get"]
+			for k in gets: game.call("add_inventory", str(k), int(gets[k]), false)
+			world_flags["snail_trades"] = int(world_flags.get("snail_trades", 0)) + 1
+			change_factor(1.0, "A FAIR TRADE WITH A SNAIL", false)
+			game.call("toast", "TRADED WITH SHELLBY: " + str(trade.name), 2.4)
+			interact_snail_shop()
+			game.call("_save_progress")
+		return
+	if event_id == "walking_woods" and row_id == "ask_trees":
+		if not is_event_active("walking_woods") or int(active_event.get("felled", 0)) > 0: return
+		game.call("add_inventory", "glow_seeds", 2, false)
+		game.call("add_inventory", "elderwood", 1, false)
+		world_flags["walking_woods_befriended"] = int(world_flags.get("walking_woods_befriended", 0)) + 1
+		active_event["resolved"] = true
+		change_factor(6.0, "THE TREES TOLD YOU WHERE THEY WERE GOING")
+		game.call("toast", "THEY ARE GOING TO SEE THE SEA. THE SMALL ONE DROPS 2 GLOW SEEDS AND A BRANCH", 3.5)
+		game.call("close_menu")
+		_finish_event()
+		game.call("_save_progress")
+		return
 	if row_id == "watch_chicken":
 		if not is_event_active("giant_chicken") or bool(active_event.get("watched", false)): return
 		active_event["watched"] = true
@@ -388,6 +525,9 @@ func _finish_event() -> void:
 			if is_instance_valid(progression):
 				for id in ["bertha", "grizzle", "vex", "reel", "pip"]:
 					progression.call("add_friendship", id, 1)
+	if finished_id == "chicken_roundup" and not bool(active_event.get("resolved", false)) and is_instance_valid(game):
+		change_factor(2.0, "CHICKENS ROAM FREE")
+		game.call("toast", "THE CHICKENS GOT AWAY. BERTHA SAYS THEY'LL BE BACK. SHE SOUNDS WORRIED", 3.5)
 	match finished_id:
 		"celebration": change_factor(-4.0, "THE VILLAGE FINDS ITS RHYTHM")
 		"meteor": change_factor(6.0, "SOMETHING FELL THROUGH")

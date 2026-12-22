@@ -69,6 +69,18 @@ func configure(kind: String) -> void:
 			health = 2
 			move_speed = 92.0
 			meat_yield = 0
+		"runaway_chicken":
+			health = 99
+			move_speed = 150.0
+			meat_yield = 0
+		"walking_tree":
+			health = 4
+			move_speed = 22.0
+			meat_yield = 0
+		"shop_snail":
+			health = 99
+			move_speed = 9.0
+			meat_yield = 0
 		"gloop":
 			health = 99
 			move_speed = 58.0
@@ -81,6 +93,12 @@ func configure(kind: String) -> void:
 	if kind == "giant_chicken":
 		set_meta("kind", &"giant_chicken")
 		set_meta("title", "THE BIG PECK")
+	elif kind == "walking_tree":
+		set_meta("kind", &"walking_tree")
+		set_meta("title", "WALKING TREE")
+	elif kind == "shop_snail":
+		set_meta("kind", &"shop_snail")
+		set_meta("title", "SHELLBY'S SLOW EMPORIUM")
 	elif kind == "gloop":
 		set_meta("kind", &"gloop")
 		set_meta("title", "GLOOP")
@@ -89,7 +107,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_to_group("wildlife")
 	player = get_tree().get_first_node_in_group("player") as Node2D
-	if animal_type in ["giant_chicken", "gloop"]: add_to_group("stations")
+	if animal_type in ["giant_chicken", "gloop", "walking_tree", "shop_snail"]: add_to_group("stations")
 	if animal_type in ["rabbit", "chicken"]: add_to_group("prey")
 
 func _physics_process(delta: float) -> void:
@@ -145,6 +163,26 @@ func _personality_velocity(delta: float) -> Vector2:
 					return -to_player.normalized() * move_speed
 				return to_player.normalized() * move_speed * 0.8
 			return Vector2.INF
+		"runaway_chicken":
+			if to_player.length() < 38.0:
+				dead = true
+				var depth: Node = _game().get("world_depth") if is_instance_valid(_game()) else null
+				if is_instance_valid(depth): depth.call("on_chicken_caught", self)
+				queue_free()
+				return Vector2.ZERO
+			if to_player.length() < 200.0:
+				# zig-zag: fast but erratic, so a sprinting player can corner it
+				var away := -to_player.normalized()
+				return away.rotated(sin(animation_clock * 5.0) * 0.9) * move_speed
+			return wander_direction * move_speed * 0.3
+		"walking_tree":
+			# the whole group shares one heading derived from the day, so they walk in single file
+			var game := _game()
+			var day := int(game.get("day_count")) if is_instance_valid(game) else 1
+			var heading := Vector2.RIGHT.rotated(float(day) * 2.39996)
+			return heading * move_speed + Vector2(0, sin(animation_clock * 2.0 + global_position.x * 0.01) * 6.0)
+		"shop_snail":
+			return wander_direction * move_speed
 		"gloop":
 			if to_player.length() > 2000.0 or to_player.length() < 54.0: return Vector2.ZERO
 			return to_player.normalized() * move_speed * clampf((to_player.length() - 54.0) / 80.0, 0.2, 1.6)
@@ -225,7 +263,7 @@ func _is_bad_weather() -> bool:
 
 func take_damage(amount: int, impulse: Vector2 = Vector2.ZERO) -> void:
 	if dead: return
-	if animal_type in ["giant_chicken", "gloop"]:
+	if animal_type in ["giant_chicken", "gloop", "runaway_chicken", "shop_snail"]:
 		velocity += impulse
 		return
 	if animal_type == "rock_mimic": awake = true
@@ -268,9 +306,15 @@ func _draw() -> void:
 	if animal_type == "gloop":
 		_draw_gloop(walk)
 		return
+	if animal_type == "walking_tree":
+		_draw_walking_tree(walk)
+		return
+	if animal_type == "shop_snail":
+		_draw_shop_snail()
+		return
 	var body_scale := Vector2(1.65, 1.65) if animal_type == "giant_chicken" else Vector2.ONE
 	draw_set_transform(Vector2(0, -absf(sin(animation_clock * 11.0)) * 1.2 * walk), 0.0, body_scale * Vector2(facing, 1.0))
-	if animal_type in ["chicken", "giant_chicken"]:
+	if animal_type in ["chicken", "giant_chicken", "runaway_chicken"]:
 		_draw_chicken(color, walk)
 	else:
 		_draw_quadruped(color, walk)
@@ -406,3 +450,39 @@ func _draw_gloop(walk: float) -> void:
 	draw_rect(Rect2(-5, -4, 3, 4), Color("10151d"))
 	draw_rect(Rect2(3, -4, 3, 4), Color("10151d"))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_walking_tree(walk: float) -> void:
+	var step := sin(animation_clock * 6.0)
+	draw_rect(Rect2(-22, 26, 44, 9), Color(0.09, 0.14, 0.16, 0.5))
+	draw_rect(Rect2(-9 + step * 3.0, 14, 5, 14), Color("4d3730"))
+	draw_rect(Rect2(4 - step * 3.0, 14, 5, 14), Color("4d3730"))
+	draw_rect(Rect2(-8, -8, 16, 26), Color("382d37"))
+	draw_rect(Rect2(-6, -7, 12, 24), Color("704b3d"))
+	draw_rect(Rect2(-3, 0, 2, 3), Color("10151d"))
+	draw_rect(Rect2(2, 0, 2, 3), Color("10151d"))
+	var sway := sin(animation_clock * 3.0) * 2.0
+	draw_rect(Rect2(-26 + sway, -40, 52, 34), Color("1f3b2c"))
+	draw_rect(Rect2(-23 + sway, -38, 46, 30), Color("4f8a4b"))
+	draw_rect(Rect2(-16 + sway, -36, 18, 8), Color("78b35c"))
+	draw_rect(Rect2(-30 + sway, -22, 8, 4), Color("704b3d"))
+	if health < max_health:
+		draw_rect(Rect2(-17, -48, 34, 5), Color("282139"))
+		draw_rect(Rect2(-16, -47, 32.0 * float(health) / float(max_health), 3), Color("8ee28b"))
+
+func _draw_shop_snail() -> void:
+	var ooze := sin(animation_clock * 2.0) * 1.5
+	draw_rect(Rect2(-40, 14, 84, 8), Color(0.55, 0.85, 0.9, 0.25))
+	draw_rect(Rect2(-38, 4, 74, 12), Color("2c2935"))
+	draw_rect(Rect2(-36, 5, 70, 10), Color("c9b08a"))
+	draw_rect(Rect2(28 + ooze, -10, 10, 18), Color("c9b08a"))
+	draw_rect(Rect2(30 + ooze, -20, 2, 10), Color("c9b08a"))
+	draw_rect(Rect2(35 + ooze, -20, 2, 10), Color("c9b08a"))
+	draw_rect(Rect2(29 + ooze, -23, 4, 4), Color("10151d"))
+	draw_rect(Rect2(34 + ooze, -23, 4, 4), Color("10151d"))
+	draw_rect(Rect2(-30, -30, 50, 36), Color("3b2f5c"))
+	draw_rect(Rect2(-28, -28, 46, 32), Color("e98a6b"))
+	draw_rect(Rect2(-18, -18, 26, 14), Color("c96a55"))
+	draw_rect(Rect2(-10, -12, 10, 6), Color("e98a6b"))
+	for i in 6:
+		draw_rect(Rect2(-32 + i * 9, -40, 9, 8), Color("fff0bd") if i % 2 == 0 else Color("5fa0c9"))
+	draw_rect(Rect2(-30, -44, 54, 4), Color("3b2f5c"))

@@ -850,6 +850,10 @@ func _use_station(station: Node2D) -> void:
 			world_depth.call("interact_giant_chicken")
 		&"gloop":
 			world_depth.call("interact_gloop")
+		&"walking_tree":
+			world_depth.call("interact_walking_tree")
+		&"shop_snail":
+			world_depth.call("interact_snail_shop")
 		&"oddity_site":
 			world_depth.call("interact_oddity")
 		&"stove", &"cooker":
