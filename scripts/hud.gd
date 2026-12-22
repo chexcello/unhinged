@@ -1186,9 +1186,14 @@ func show_menu(menu_id: String, title: String, body: String, rows: Array, hint: 
 	scroll.add_child(list)
 	for row in rows:
 		var ready := bool(row.get("ready", true))
+		# Each row is a MarginContainer so it grows with its wrapped text; the
+		# Button fills it behind the labels and still receives every click.
+		var row_box := MarginContainer.new()
+		row_box.custom_minimum_size = Vector2(0, 58)
+		row_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(0, 58)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		var row_style := StyleBoxFlat.new()
 		row_style.bg_color = UI_SURFACE if ready else UI_SURFACE_ALT
 		row_style.set_border_width_all(0)
@@ -1200,24 +1205,28 @@ func show_menu(menu_id: String, title: String, body: String, rows: Array, hint: 
 		button.add_theme_stylebox_override("disabled", row_style)
 		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		button.disabled = not ready
+		row_box.add_child(button)
+		var pad := MarginContainer.new()
+		pad.add_theme_constant_override("margin_left", 16)
+		pad.add_theme_constant_override("margin_right", 16)
+		pad.add_theme_constant_override("margin_top", 9)
+		pad.add_theme_constant_override("margin_bottom", 9)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var content := VBoxContainer.new()
-		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		content.offset_left = 16.0
-		content.offset_right = -16.0
-		content.offset_top = 9.0
-		content.offset_bottom = -9.0
+		content.alignment = BoxContainer.ALIGNMENT_CENTER
 		content.add_theme_constant_override("separation", 4)
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var tag := str(row.get("tag", ""))
 		content.add_child(_make_label(str(row.get("name", "")) + ("   [" + tag + "]" if not tag.is_empty() else ""), 8, Color("fff0c0") if ready else Color("9c91b4"), HORIZONTAL_ALIGNMENT_LEFT))
 		var detail := str(row.get("detail", ""))
 		if not detail.is_empty(): content.add_child(_make_label(detail, 7, Color("e3d9f6") if ready else Color("8c82a3"), HORIZONTAL_ALIGNMENT_LEFT))
-		button.add_child(content)
+		pad.add_child(content)
+		row_box.add_child(pad)
 		var row_id := str(row.get("id", ""))
 		var menu := menu_id
 		button.pressed.connect(func(): menu_selected.emit(menu, row_id))
 		_attach_pixel_frame(button, Color("a88bd4") if ready else Color("5a4f74"))
-		list.add_child(button)
+		list.add_child(row_box)
 	column.add_child(_make_label(hint, 8, Color("c4b8dc")))
 	_attach_pixel_frame(menu_panel, Color("d2ae68"))
 	add_child(menu_panel)
